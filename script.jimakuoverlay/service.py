@@ -108,8 +108,12 @@ class Overlay:
         self.label.setVisible(False)
         self._text = None
         self._shown = False
+        self._visible = False
 
     def _set_visible(self, visible):
+        if visible == self._visible:
+            return
+        self._visible = visible
         self.panel.setVisible(visible)
         self.shadow_label.setVisible(visible and self.shadow)
         self.label.setVisible(visible)
@@ -358,6 +362,7 @@ def main():
     if not HOME.getProperty("JimakuOverlay.Visible"):
         HOME.setProperty("JimakuOverlay.Visible", "0" if setting_bool("start_hidden") else "1")
     companion_server = None
+    last_when = None
     companion_enabled = setting_bool("companion_enabled", False)
     if companion_enabled:
         try:
@@ -402,6 +407,7 @@ def main():
         path = HOME.getProperty("JimakuOverlay.File")
         if path != loaded_path:
             loaded_path = path
+            last_when = None
             cues = load_cues(path) if path else []
             SHARED["cues"] = cues
             SHARED["path"] = path
@@ -425,6 +431,12 @@ def main():
                 when = player.getTime() + delay
             except Exception:
                 when = 0
+            # Streamed playback time can jitter backward across a cue
+            # boundary, flashing the previous cue. Ignore small
+            # backward steps; a real seek back is larger than this.
+            if last_when is not None and 0 < last_when - when < 1.0:
+                when = last_when
+            last_when = when
             overlay.set_text(cue_at(cues, when))
     if companion_server is not None:
         for part in companion_server:
