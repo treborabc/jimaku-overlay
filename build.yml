@@ -1,0 +1,48 @@
+name: Build Kodi repository
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch bundled Japanese font
+        run: |
+          mkdir -p script.jimakuoverlay/resources/fonts
+          curl -fsSL -o script.jimakuoverlay/resources/fonts/MPLUS1p-Regular.ttf \
+            https://raw.githubusercontent.com/google/fonts/b38c5c93af322c45f633e17ac440ec1e6c94d489/ofl/mplus1p/MPLUS1p-Regular.ttf
+          curl -fsSL -o script.jimakuoverlay/resources/fonts/OFL.txt \
+            https://raw.githubusercontent.com/google/fonts/b38c5c93af322c45f633e17ac440ec1e6c94d489/ofl/mplus1p/OFL.txt
+
+      - name: Build addon zip and repository index
+        run: |
+          python3 make_release.py
+          mkdir -p dist/script.jimakuoverlay
+          cp addons.xml addons.xml.md5 dist/
+          cp script.jimakuoverlay/script.jimakuoverlay-*.zip dist/script.jimakuoverlay/
+          cd dist && zip -qr repository.jimakuoverlay-1.0.0.zip ../repository.jimakuoverlay -x '*.pyc'
+          # Fix the repository zip layout: folder at zip root.
+          rm repository.jimakuoverlay-1.0.0.zip
+          cd .. && zip -qr dist/repository.jimakuoverlay-1.0.0.zip repository.jimakuoverlay
+
+      - name: Publish to gh-pages branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Kodi repository build from ${GITHUB_SHA}"
+          git push -q --force \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            HEAD:gh-pages
