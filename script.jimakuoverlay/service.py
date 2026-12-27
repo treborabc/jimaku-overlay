@@ -89,47 +89,59 @@ class Overlay:
         self.panel = xbmcgui.ControlImage(
             64, y - 8, 1152, height + 16, "", colorDiffuse="0xAA000000"
         )
+        # Kodi's built-in label shadow is a faint one-pixel offset and
+        # disappears against the backing panel, so the drop shadow is
+        # a second black label offset behind the main one.
+        self.shadow_label = xbmcgui.ControlLabel(
+            83, y + 3, 1120, height, "",
+            font=self.font, textColor="0xFF000000",
+            alignment=0x00000002 | 0x00000004,
+        )
         self.label = xbmcgui.ControlLabel(
             80, y, 1120, height, "",
             font=self.font, textColor="0xFFFFFFFF",
             alignment=0x00000002 | 0x00000004,
         )
-        self.window.addControls([self.panel, self.label])
+        self.window.addControls([self.panel, self.shadow_label, self.label])
         self.panel.setVisible(False)
+        self.shadow_label.setVisible(False)
         self.label.setVisible(False)
         self._text = None
         self._shown = False
 
+    def _set_visible(self, visible):
+        self.panel.setVisible(visible)
+        self.shadow_label.setVisible(visible and self.shadow)
+        self.label.setVisible(visible)
+
     def show(self):
         self._shown = True
         if self._text:
-            self.panel.setVisible(True)
-            self.label.setVisible(True)
+            self._set_visible(True)
 
     def close(self):
         self._shown = False
-        self.panel.setVisible(False)
-        self.label.setVisible(False)
+        self._set_visible(False)
 
     def destroy(self):
         self.close()
         try:
-            self.window.removeControls([self.panel, self.label])
+            self.window.removeControls(
+                [self.panel, self.shadow_label, self.label]
+            )
         except Exception:
             pass
 
     def set_text(self, text):
         if text != self._text:
             self._text = text
-            self.label.setLabel(
-                text,
-                font=self.font,
-                textColor="0xFFFFFFFF",
-                shadowColor="0xFF000000" if self.shadow else "0x00000000",
+            self.shadow_label.setLabel(
+                text, font=self.font, textColor="0xFF000000"
             )
-        visible = bool(text) and self._shown
-        self.panel.setVisible(visible)
-        self.label.setVisible(visible)
+            self.label.setLabel(
+                text, font=self.font, textColor="0xFFFFFFFF"
+            )
+        self._set_visible(bool(text) and self._shown)
 
 
 def load_cues(path):

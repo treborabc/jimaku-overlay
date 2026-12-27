@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="repository.jimakuoverlay" name="Jimaku Overlay Repository" version="1.0.0" provider-name="Muse">
+<addon id="repository.jimakuoverlay" name="Jimaku Overlay Repository" version="1.0.1" provider-name="treborabc, Muse">
   <extension point="xbmc.addon.repository" name="Jimaku Overlay Repository">
     <dir>
       <info compressed="false">https://raw.githubusercontent.com/treborabc/jimaku-overlay/gh-pages/addons.xml</info>

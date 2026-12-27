@@ -27,7 +27,7 @@ after the font first lands.
 
 ## Install
 
-1. Install `repository.jimakuoverlay-1.0.0.zip` via Kodi Install from zip.
+1. Install `repository.jimakuoverlay-1.0.1.zip` via Kodi Install from zip.
 2. Install Jimaku Overlay from that repository. Updates then arrive
    automatically when Kodi checks for addon updates.
 3. Set a Jimaku API key in the addon settings if you want built-in
