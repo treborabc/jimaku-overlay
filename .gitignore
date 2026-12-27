@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+dist/
+*.zip
+script.jimakuoverlay/resources/fonts/*.ttf
+script.jimakuoverlay/resources/fonts/OFL.txt

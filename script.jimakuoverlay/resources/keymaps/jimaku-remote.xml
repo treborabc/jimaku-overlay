@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Jimaku Overlay optional remote keymap, fullscreen video only.
+     Installed only when the user turns on 'Install remote keymap'
+     in addon settings; turning it off restores stock binds.
+     Browsing is untouched.
+     OK:               play/pause directly, no seek bar / OSD
+     Down long-press:  toggle Japanese overlay (instant, mid-cue)
+     Up long-press:    toggle native (Crunchyroll English) subtitles
+     Left/Right long:  Japanese overlay delay -/+ 0.25s
+     Menu long-press:  fetch Japanese subs from Jimaku -->
+<keymap>
+  <FullscreenVideo>
+    <keyboard>
+      <return>PlayPause</return>
+      <enter>PlayPause</enter>
+      <select>PlayPause</select>
+      <down>OSD</down>
+      <down mod="longpress">RunScript(script.jimakuoverlay,toggle)</down>
+      <up>noop</up>
+      <up mod="longpress">ShowSubtitles</up>
+      <left mod="longpress">RunScript(script.jimakuoverlay,delayminus)</left>
+      <right mod="longpress">RunScript(script.jimakuoverlay,delayplus)</right>
+      <menu>OSD</menu>
+      <contextmenu>OSD</contextmenu>
+      <info>OSD</info>
+      <m>OSD</m>
+      <menu mod="longpress">RunScript(script.jimakuoverlay,fetch)</menu>
+      <back mod="longpress">ActivateWindow(Settings)</back>
+    </keyboard>
+  </FullscreenVideo>
+</keymap>

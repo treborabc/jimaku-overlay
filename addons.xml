@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addons>
+<addon id="script.jimakuoverlay" name="Jimaku Overlay" version="0.4.1" provider-name="Muse">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.python.script" library="default.py">
+    <provides>executable</provides>
+  </extension>
+  <extension point="xbmc.subtitle.module" library="subtitle_service.py"/>
+  <extension point="xbmc.service" library="service.py" start="login"/>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Japanese subtitle overlay over streamed video</summary>
+    <description lang="en_GB">Draws a downloaded Japanese subtitle file (SRT or ASS) as an overlay label synced to playback, independent of Kodi's subtitle engine. Stream subtitles (e.g. Crunchyroll via InputStream) stay native; the overlay toggles instantly mid-cue from a keybind. Optional phone companion page shows cues synced to playback for tap-to-look-up, with Jimaku search and download from the phone.</description>
+    <platform>all</platform>
+    <license>MIT</license>
+  </extension>
+</addon>
+</addons>

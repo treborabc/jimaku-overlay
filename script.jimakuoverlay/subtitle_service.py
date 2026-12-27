@@ -1,0 +1,99 @@
+"""Subtitle-service entry point: appears in Kodi's subtitle download menu.
+
+Search returns Jimaku files; choosing one downloads it and loads it into
+the overlay instead of Kodi's subtitle engine, so it shows alongside the
+native stream subtitles.
+"""
+import os
+import sys
+import urllib.parse
+
+import xbmc
+import xbmcaddon
+import xbmcgui
+import xbmcplugin
+import xbmcvfs
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "resources", "lib"))
+import jimaku  # noqa: E402
+
+ADDON = xbmcaddon.Addon()
+HOME = xbmcgui.Window(10000)
+HANDLE = int(sys.argv[1]) if len(sys.argv) > 1 else -1
+
+
+def params():
+    raw = sys.argv[2].lstrip("?") if len(sys.argv) > 2 else ""
+    return {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
+
+
+def search(p):
+    api_key = ADDON.getSetting("api_key").strip()
+    if not api_key:
+        xbmcgui.Dialog().notification("Jimaku Overlay", "Set Jimaku API key in addon settings")
+        xbmcplugin.endOfDirectory(HANDLE)
+        return
+    query = p.get("searchstring") or p.get("tvshow") or p.get("title") or ""
+    episode = p.get("episode")
+    try:
+        entries = jimaku.search(api_key, query)
+    except Exception as exc:
+        xbmc.log("[JimakuOverlay] search failed: %s" % exc, xbmc.LOGERROR)
+        xbmcplugin.endOfDirectory(HANDLE)
+        return
+    items = []
+    for entry in entries[:5]:
+        try:
+            ep = int(episode) if episode and str(episode).isdigit() else None
+            file_list = jimaku.files(api_key, entry["id"], ep)
+            if not file_list and ep:
+                file_list = jimaku.files(api_key, entry["id"])
+        except Exception:
+            continue
+        for f in file_list:
+            name = f.get("name", "")
+            if not name.lower().endswith((".srt", ".ass", ".ssa")):
+                continue
+            li = xbmcgui.ListItem(label=name, label2=jimaku.entry_label(entry))
+            li.setArt({"icon": "ja", "thumb": "ja"})
+            li.setProperty("sync", "false")
+            li.setProperty("hearing_imp", "false")
+            li.setProperty("language", "ja")
+            url = "plugin://script.jimakuoverlay/?" + urllib.parse.urlencode(
+                {"action": "download", "url": f.get("url", ""), "name": name}
+            )
+            items.append((url, li, False))
+    # Japanese-tagged first.
+    items.sort(key=lambda it: 0 if "jpn" in it[1].getLabel().lower() else 1)
+    xbmcplugin.addDirectoryItems(HANDLE, items[:50])
+    xbmcplugin.endOfDirectory(HANDLE)
+
+
+def download(p):
+    name = p.get("name", "subtitle.srt").rsplit("/", 1)[-1]
+    try:
+        data = jimaku.download(p.get("url", ""))
+    except Exception as exc:
+        xbmcgui.Dialog().notification("Jimaku Overlay", "Download failed: %s" % exc)
+        xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
+        return
+    dest_dir = xbmcvfs.translatePath(ADDON.getAddonInfo("profile") + "subs/")
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, name)
+    with open(dest, "wb") as fh:
+        fh.write(data)
+    HOME.setProperty("JimakuOverlay.File", dest)
+    HOME.setProperty("JimakuOverlay.Visible", "1")
+    xbmcgui.Dialog().notification("Jimaku Overlay", "Loaded %s" % name)
+    xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
+
+
+if __name__ == "__main__":
+    p = params()
+    action = p.get("action", "")
+    if action in ("search", "manualsearch"):
+        search(p)
+    elif action == "download":
+        download(p)
+    else:
+        xbmcplugin.endOfDirectory(HANDLE, succeeded=False)

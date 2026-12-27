@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="repository.jimakuoverlay" name="Jimaku Overlay Repository" version="1.0.0" provider-name="Muse">
+  <extension point="xbmc.addon.repository" name="Jimaku Overlay Repository">
+    <dir>
+      <info compressed="false">https://raw.githubusercontent.com/treborabc/jimaku-overlay/gh-pages/addons.xml</info>
+      <checksum>https://raw.githubusercontent.com/treborabc/jimaku-overlay/gh-pages/addons.xml.md5</checksum>
+      <datadir zip="true">https://raw.githubusercontent.com/treborabc/jimaku-overlay/gh-pages/</datadir>
+    </dir>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Updates for Jimaku Overlay</summary>
+    <platform>all</platform>
+  </extension>
+</addon>

@@ -1,0 +1,341 @@
+"""Phone companion web page served by the overlay service.
+
+The page shows Japanese cues synced to Kodi playback and can search
+and download from Jimaku through the addon, so the phone view and the
+TV overlay always share one file, one delay, and one playhead.
+
+Security shape: the server only runs when the user enables it in
+settings (default off), and every request must carry a random token
+generated on the box. Anyone on the LAN with the full URL can use it,
+so the token is the lock; do not share the URL.
+"""
+import json
+import os
+import secrets
+import threading
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import jimaku
+
+PAGE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jimaku Companion</title>
+<style>
+  body { background:#111; color:#eee; font-family:sans-serif; margin:0; padding:12px; }
+  #status { color:#9ab; font-size:14px; margin-bottom:8px; }
+  .cue { font-size:26px; line-height:1.5; padding:10px 12px; margin:6px 0;
+         background:#1c1c1c; border-radius:8px; }
+  .cue.current { background:#234; outline:2px solid #48c; }
+  .cue .time { display:block; font-size:12px; color:#89a; }
+  .cue a { color:#7bf; font-size:14px; text-decoration:none; margin-left:8px; }
+  button { font-size:16px; padding:8px 14px; margin:4px 4px 4px 0;
+           background:#333; color:#eee; border:1px solid #555; border-radius:8px; }
+  button.on { background:#275; }
+  input { font-size:16px; padding:8px; width:65%; background:#222; color:#eee;
+          border:1px solid #555; border-radius:8px; }
+  .result { display:block; width:100%; text-align:left; }
+  #msg { color:#fc9; min-height:20px; }
+</style>
+</head>
+<body>
+<div id="status">connecting...</div>
+<div>
+  <button id="freeze">Freeze for lookup</button>
+  <button id="pause">Pause TV</button>
+  <button id="visible">TV overlay</button>
+</div>
+<div>
+  <button id="delayminus">Delay -0.25s</button>
+  <span id="delay"></span>
+  <button id="delayplus">Delay +0.25s</button>
+</div>
+<div id="cues"></div>
+<hr>
+<div>
+  <input id="query" placeholder="Jimaku search (show title)">
+  <button id="search">Search</button>
+</div>
+<div id="msg"></div>
+<div id="results"></div>
+<script>
+const token = new URLSearchParams(location.search).get("t") || "";
+let cues = [], revision = "", frozenAt = null, state = null;
+
+async function api(path, body) {
+  const opt = body ? {method:"POST", headers:{"Content-Type":"application/json"},
+                      body: JSON.stringify(body)} : {};
+  const r = await fetch(path + "?t=" + encodeURIComponent(token), opt);
+  if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || r.status);
+  return r.json();
+}
+function fmt(s){ s=Math.max(0,Math.floor(s));
+  return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
+function esc(t){ const d=document.createElement("div"); d.textContent=t; return d.innerHTML; }
+
+function render() {
+  if (!state) return;
+  const st = document.getElementById("status");
+  st.textContent = (state.show || state.title || "Nothing playing") +
+    (state.episode ? " ep " + state.episode : "") +
+    "  " + fmt(state.time) + " / " + fmt(state.total) +
+    (state.paused ? "  (paused)" : "") +
+    (state.file ? "  " + state.file : "  no JP file loaded");
+  document.getElementById("delay").textContent =
+    "delay " + (state.delay >= 0 ? "+" : "") + state.delay.toFixed(2) + "s";
+  document.getElementById("visible").className = state.visible ? "on" : "";
+  document.getElementById("freeze").textContent =
+    frozenAt === null ? "Freeze for lookup" : "Follow playback";
+
+  const center = frozenAt === null ? state.cue_index : frozenAt;
+  const box = document.getElementById("cues");
+  if (!cues.length) { box.innerHTML = "<div class='cue'>No Japanese cues loaded. Search Jimaku below.</div>"; return; }
+  let html = "";
+  for (let i = Math.max(0, center - 3); i <= Math.min(cues.length - 1, center + 2); i++) {
+    const c = cues[i];
+    html += "<div class='cue" + (i === state.cue_index && frozenAt === null ? " current" : "") +
+      "' data-i='" + i + "'><span class='time'>" + fmt(c[0]) + "</span>" +
+      "<span class='text'>" + esc(c[2]).replace(/\n/g, "<br>") + "</span>" +
+      "<a href='https://jisho.org/search/" + encodeURIComponent(c[2].replace(/\n/g," ")) +
+      "' target='_blank' rel='noopener'>Jisho</a></div>";
+  }
+  box.innerHTML = html;
+  box.querySelectorAll(".cue").forEach(el => {
+    el.addEventListener("click", ev => {
+      if (ev.target.tagName === "A") return;
+      // Tap a word: search Jisho from the tapped character onward.
+      let word = "";
+      const range = document.caretRangeFromPoint &&
+        document.caretRangeFromPoint(ev.clientX, ev.clientY);
+      if (range && range.startContainer.nodeType === 3) {
+        const text = range.startContainer.textContent;
+        word = text.slice(range.startOffset, range.startOffset + 12)
+                   .split(/[\s、。！？!?・「」『』（）]/)[0];
+      }
+      if (word) window.open("https://jisho.org/search/" + encodeURIComponent(word), "_blank");
+    });
+  });
+}
+
+async function poll() {
+  try {
+    state = await api("/api/state");
+    if (state.revision !== revision) {
+      const data = await api("/api/cues");
+      cues = data.cues; revision = data.revision;
+    }
+    render();
+  } catch (e) {
+    document.getElementById("status").textContent = "connection lost: " + e.message;
+  }
+  setTimeout(poll, 300);
+}
+
+document.getElementById("freeze").onclick = () => {
+  frozenAt = frozenAt === null ? (state ? state.cue_index : 0) : null; render();
+};
+document.getElementById("pause").onclick = () => api("/api/pause", {}).catch(()=>{});
+document.getElementById("visible").onclick = () =>
+  api("/api/visible", {visible: !(state && state.visible)}).catch(()=>{});
+document.getElementById("delayminus").onclick = () => api("/api/delay", {delta:-0.25}).catch(()=>{});
+document.getElementById("delayplus").onclick = () => api("/api/delay", {delta:0.25}).catch(()=>{});
+
+const msg = t => document.getElementById("msg").textContent = t;
+document.getElementById("search").onclick = async () => {
+  const q = document.getElementById("query").value.trim();
+  if (!q) return;
+  msg("searching Jimaku...");
+  try {
+    const entries = await api("/api/search", {query:q});
+    const box = document.getElementById("results"); box.innerHTML = "";
+    msg(entries.length ? "" : "No Jimaku entries found.");
+    entries.forEach(e => {
+      const b = document.createElement("button"); b.className = "result";
+      b.textContent = e.label;
+      b.onclick = () => listFiles(e.id);
+      box.appendChild(b);
+    });
+  } catch (e) { msg("search failed: " + e.message); }
+};
+async function listFiles(entryId) {
+  msg("listing files...");
+  try {
+    const ep = state && state.episode ? parseInt(state.episode) : null;
+    const files = await api("/api/files", {entry_id:entryId, episode:ep});
+    const box = document.getElementById("results"); box.innerHTML = "";
+    msg(files.length ? "" : "No subtitle files in that entry.");
+    files.forEach(f => {
+      const b = document.createElement("button"); b.className = "result";
+      b.textContent = f.name;
+      b.onclick = async () => {
+        msg("downloading " + f.name + "...");
+        try {
+          await api("/api/download", {url:f.url, name:f.name});
+          msg("loaded " + f.name); box.innerHTML = "";
+        } catch (e) { msg("download failed: " + e.message); }
+      };
+      box.appendChild(b);
+    });
+  } catch (e) { msg("file list failed: " + e.message); }
+}
+poll();
+</script>
+</body>
+</html>
+"""
+
+
+def load_or_create_token(profile_dir):
+    path = os.path.join(profile_dir, "companion_token.txt")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            token = fh.read().strip()
+        if len(token) >= 16:
+            return token
+    except OSError:
+        pass
+    token = secrets.token_urlsafe(18)
+    os.makedirs(profile_dir, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(token)
+    return token
+
+
+class Companion:
+    """HTTP server thread. All Kodi state comes through callbacks so
+    this module stays importable and testable outside Kodi.
+
+    callbacks:
+      get_state() -> dict for /api/state (must include revision)
+      get_cues() -> (revision, [(start, end, text), ...])
+      adjust_delay(delta), set_visible(bool), toggle_pause()
+      load_downloaded(name, data) -> path loaded into the overlay
+      api_key() -> Jimaku API key string
+    """
+
+    def __init__(self, port, token, callbacks, log):
+        self.port = port
+        self.token = token
+        self.cb = callbacks
+        self.log = log
+        self.server = None
+        self.thread = None
+
+    def start(self):
+        companion = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def _send(self, code, body, content_type="application/json"):
+                if isinstance(body, (dict, list)):
+                    body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+                elif isinstance(body, str):
+                    body = body.encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _authed(self, query):
+                given = (query.get("t") or [""])[0]
+                return secrets.compare_digest(given, companion.token)
+
+            def _body(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                if length <= 0 or length > 65536:
+                    return {}
+                try:
+                    return json.loads(self.rfile.read(length).decode("utf-8"))
+                except Exception:
+                    return {}
+
+            def do_GET(self):
+                parsed = urllib.parse.urlparse(self.path)
+                query = urllib.parse.parse_qs(parsed.query)
+                if not self._authed(query):
+                    return self._send(403, {"error": "bad token"})
+                if parsed.path == "/":
+                    return self._send(200, PAGE, "text/html; charset=utf-8")
+                if parsed.path == "/api/state":
+                    return self._send(200, companion.cb["get_state"]())
+                if parsed.path == "/api/cues":
+                    revision, cues = companion.cb["get_cues"]()
+                    return self._send(200, {"revision": revision, "cues": cues})
+                return self._send(404, {"error": "not found"})
+
+            def do_POST(self):
+                parsed = urllib.parse.urlparse(self.path)
+                query = urllib.parse.parse_qs(parsed.query)
+                if not self._authed(query):
+                    return self._send(403, {"error": "bad token"})
+                body = self._body()
+                try:
+                    if parsed.path == "/api/delay":
+                        companion.cb["adjust_delay"](float(body.get("delta", 0)))
+                    elif parsed.path == "/api/visible":
+                        companion.cb["set_visible"](bool(body.get("visible")))
+                    elif parsed.path == "/api/pause":
+                        companion.cb["toggle_pause"]()
+                    elif parsed.path == "/api/search":
+                        key = companion.cb["api_key"]()
+                        if not key:
+                            return self._send(400, {"error": "Jimaku API key not set in addon settings"})
+                        entries = jimaku.search(key, str(body.get("query", "")))[:25]
+                        return self._send(200, [
+                            {"id": e.get("id"), "label": jimaku.entry_label(e)}
+                            for e in entries
+                        ])
+                    elif parsed.path == "/api/files":
+                        key = companion.cb["api_key"]()
+                        if not key:
+                            return self._send(400, {"error": "Jimaku API key not set in addon settings"})
+                        episode = body.get("episode")
+                        file_list = jimaku.files(key, body.get("entry_id"), episode)
+                        if not file_list and episode:
+                            file_list = jimaku.files(key, body.get("entry_id"))
+                        subs = [f for f in file_list
+                                if f.get("name", "").lower().endswith((".srt", ".ass", ".ssa"))]
+                        subs.sort(key=lambda f: (
+                            0 if "jpn" in f["name"].lower() or "[ja" in f["name"].lower() else 1,
+                            f["name"].lower()))
+                        return self._send(200, [
+                            {"name": f["name"], "url": f.get("url", "")}
+                            for f in subs[:50]
+                        ])
+                    elif parsed.path == "/api/download":
+                        url = str(body.get("url", ""))
+                        name = os.path.basename(str(body.get("name", "subs.srt")))
+                        # Only Jimaku download URLs, never arbitrary fetches.
+                        full = jimaku.BASE + url if url.startswith("/") else url
+                        host = urllib.parse.urlparse(full).hostname or ""
+                        if host != "jimaku.cc" and not host.endswith(".jimaku.cc"):
+                            return self._send(400, {"error": "download URL is not jimaku.cc"})
+                        if not name.lower().endswith((".srt", ".ass", ".ssa")):
+                            return self._send(400, {"error": "not a subtitle file"})
+                        data = jimaku.download(url)
+                        companion.cb["load_downloaded"](name, data)
+                    else:
+                        return self._send(404, {"error": "not found"})
+                except Exception as exc:
+                    companion.log("companion request failed: %s" % exc)
+                    return self._send(500, {"error": str(exc)})
+                return self._send(200, {"ok": True})
+
+        self.server = ThreadingHTTPServer(("0.0.0.0", self.port), Handler)
+        self.server.daemon_threads = True
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.log("phone companion listening on port %d" % self.port)
+
+    def stop(self):
+        if self.server is not None:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+            self.log("phone companion stopped")
