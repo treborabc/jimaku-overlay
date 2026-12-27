@@ -107,3 +107,35 @@ msgstr ""
 msgctxt "#30025"
 msgid "What happens after a subtitle file is chosen in Fetch from Jimaku. Downloading needs a subtitle folder set above; without one the file only loads. The subtitle-menu and phone-companion paths always load, and also save a copy when a folder is set."
 msgstr ""
+
+msgctxt "#30026"
+msgid "Companion translation service"
+msgstr ""
+
+msgctxt "#30027"
+msgid "Used only when Translate is turned on in the phone companion page. Japanese cue text is sent to the chosen service and English comes back under each cue; results are cached on this device so an episode is not translated twice. MyMemory needs no account but has a daily character limit. DeepL needs your own API key."
+msgstr ""
+
+msgctxt "#30028"
+msgid "MyMemory (no key, daily limit)"
+msgstr ""
+
+msgctxt "#30029"
+msgid "DeepL (own API key)"
+msgstr ""
+
+msgctxt "#30030"
+msgid "MyMemory email (optional)"
+msgstr ""
+
+msgctxt "#30031"
+msgid "Optional. MyMemory allows roughly 5,000 characters a day without an email address and roughly 50,000 with one. The address is sent to MyMemory with each request; use one you do not mind sharing with them."
+msgstr ""
+
+msgctxt "#30032"
+msgid "DeepL API key"
+msgstr ""
+
+msgctxt "#30033"
+msgid "Optional, only used when DeepL is the chosen service. Free-plan keys end in :fx and are routed to the free host automatically. Whatever quota your DeepL plan has is what applies; check DeepL for current plan terms."
+msgstr ""

@@ -97,6 +97,34 @@
           <control type="edit" format="integer"/>
         </setting>
       </group>
+      <group id="4">
+        <setting id="translate_provider" type="integer" label="30026">
+          <level>0</level>
+          <default>0</default>
+          <help>30027</help>
+          <constraints>
+            <options>
+              <option label="30028">0</option>
+              <option label="30029">1</option>
+            </options>
+          </constraints>
+          <control type="list" format="string"/>
+        </setting>
+        <setting id="mymemory_email" type="string" label="30030">
+          <level>0</level>
+          <default></default>
+          <help>30031</help>
+          <constraints><allowempty>true</allowempty></constraints>
+          <control type="edit" format="string"/>
+        </setting>
+        <setting id="deepl_api_key" type="string" label="30032">
+          <level>0</level>
+          <default></default>
+          <help>30033</help>
+          <constraints><allowempty>true</allowempty></constraints>
+          <control type="edit" format="string"><hidden>true</hidden></control>
+        </setting>
+      </group>
     </category>
   </section>
 </settings>

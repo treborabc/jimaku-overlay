@@ -51,6 +51,35 @@ network with either can use the page. PIN guesses are rate-limited.
 Port 8080 is also Kodi's web interface port, so if that is enabled in
 Kodi services settings, change one of the two ports.
 
+### Translation on the companion page
+
+The page has a Translate toggle (remembered on the phone). When it
+is on, an English line appears under each Japanese cue. To keep
+quota spend near what is actually being checked, only the current
+cue and the next two are translated while following playback;
+freezing for lookup translates the frozen cue and the visible
+window around it (three before, two after) at the moment of
+freezing, and nothing further while frozen. Japanese text stays
+tap-to-look-up as before.
+
+Translation runs through a web service chosen in the addon
+settings, and cue text is sent to that service; nothing is sent
+while the toggle is off. Results are cached on the Kodi device
+(`translate_cache.json` in the addon profile, capped at 5,000
+entries), so rewatching an episode does not spend quota twice.
+
+- **MyMemory** (default, no account): free but limited to roughly
+  5,000 characters a day, or roughly 50,000 with an email address
+  set in the addon settings (the address is sent to MyMemory with
+  each request). A full episode can exceed the anonymous limit.
+- **DeepL** (optional): set your own API key in the addon settings.
+  Free-plan keys ending in `:fx` are routed to the free host
+  automatically. Whatever quota your DeepL plan has is what
+  applies; check DeepL for current plan terms.
+
+When a limit is hit, the page says so and keeps showing Japanese;
+cached cues keep their English.
+
 ## Optional remote keymap
 
 Installing the addon changes no controls. The addon settings have an

@@ -20,6 +20,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import jimaku
+import translate as translate_mod
 
 PAGE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -42,6 +43,8 @@ PAGE = r"""<!DOCTYPE html>
           border:1px solid #555; border-radius:8px; }
   .result { display:block; width:100%; text-align:left; }
   #msg { color:#fc9; min-height:20px; }
+  .cue .en { display:block; font-size:18px; color:#bcd; margin-top:4px; }
+  #trmsg { color:#fc9; font-size:14px; min-height:18px; }
 </style>
 </head>
 <body>
@@ -55,12 +58,14 @@ PAGE = r"""<!DOCTYPE html>
   <button id="freeze">Freeze for lookup</button>
   <button id="pause">Pause TV</button>
   <button id="visible">TV overlay</button>
+  <button id="translate">Translate</button>
 </div>
 <div>
   <button id="delayminus">Delay -0.25s</button>
   <span id="delay"></span>
   <button id="delayplus">Delay +0.25s</button>
 </div>
+<div id="trmsg"></div>
 <div id="cues"></div>
 <hr>
 <div>
@@ -72,6 +77,44 @@ PAGE = r"""<!DOCTYPE html>
 <script>
 const token = new URLSearchParams(location.search).get("t") || "";
 let cues = [], revision = "", frozenAt = null, state = null;
+let translateOn = localStorage.getItem("jimakuTranslate") === "1";
+const translations = new Map(), trPending = new Set(), trFailed = new Map();
+
+function cueText(i) { return cues[i] ? cues[i][2].replace(/\n/g, " ") : ""; }
+
+async function prefetchTranslations(frozenCheck) {
+  if (!translateOn || !cues.length || !state) return;
+  // Quota is spent only near the playhead: the current cue and the
+  // next two while following playback. Freezing is an explicit check,
+  // so it translates the frozen cue and the visible window around it
+  // (three before, two after) once, on the freeze action itself;
+  // polling while frozen requests nothing further.
+  if (frozenAt !== null && !frozenCheck) return;
+  const center = frozenAt === null ? state.cue_index : frozenAt;
+  const first = frozenAt === null ? center : center - 3;
+  const want = [];
+  for (let i = Math.max(0, first);
+       i <= Math.min(cues.length - 1, center + 2); i++) {
+    const t = cueText(i);
+    if (t && !translations.has(t) && !trPending.has(t) &&
+        Date.now() - (trFailed.get(t) || 0) > 60000) want.push(t);
+  }
+  if (!want.length) return;
+  want.forEach(t => trPending.add(t));
+  try {
+    const data = await api("/api/translate", {texts: want});
+    want.forEach((t, i) => {
+      const en = data.translations && data.translations[i];
+      if (en) translations.set(t, en); else trFailed.set(t, Date.now());
+    });
+    document.getElementById("trmsg").textContent = data.error || "";
+  } catch (e) {
+    want.forEach(t => trFailed.set(t, Date.now()));
+    document.getElementById("trmsg").textContent = "translation failed: " + e.message;
+  }
+  want.forEach(t => trPending.delete(t));
+  render();
+}
 
 async function api(path, body) {
   const opt = body ? {method:"POST", headers:{"Content-Type":"application/json"},
@@ -108,6 +151,7 @@ function render() {
   document.getElementById("delay").textContent =
     "delay " + (state.delay >= 0 ? "+" : "") + state.delay.toFixed(2) + "s";
   document.getElementById("visible").className = state.visible ? "on" : "";
+  document.getElementById("translate").className = translateOn ? "on" : "";
   document.getElementById("freeze").textContent =
     frozenAt === null ? "Freeze for lookup" : "Follow playback";
 
@@ -120,6 +164,8 @@ function render() {
     html += "<div class='cue" + (i === state.cue_index && frozenAt === null ? " current" : "") +
       "' data-i='" + i + "'><span class='time'>" + fmt(c[0]) + "</span>" +
       "<span class='text'>" + esc(c[2]).replace(/\n/g, "<br>") + "</span>" +
+      (translateOn && translations.has(cueText(i))
+        ? "<span class='en'>" + esc(translations.get(cueText(i))) + "</span>" : "") +
       "<a href='https://jisho.org/search/" + encodeURIComponent(c[2].replace(/\n/g," ")) +
       "' target='_blank' rel='noopener'>Jisho</a></div>";
   }
@@ -127,6 +173,7 @@ function render() {
   box.querySelectorAll(".cue").forEach(el => {
     el.addEventListener("click", ev => {
       if (ev.target.tagName === "A") return;
+      if (!ev.target.closest(".text")) return;
       // Tap a word: search Jisho from the tapped character onward.
       let word = "";
       const range = document.caretRangeFromPoint &&
@@ -148,17 +195,29 @@ async function poll() {
     state = await api("/api/state");
     if (state.revision !== revision) {
       const data = await api("/api/cues");
-      cues = data.cues; revision = data.revision;
+      cues = data.cues; revision = data.revision; trFailed.clear();
     }
     render();
+    prefetchTranslations();
   } catch (e) {
     document.getElementById("status").textContent = "connection lost: " + e.message;
   }
   setTimeout(() => { polling = false; poll(); }, 300);
 }
 
+document.getElementById("translate").onclick = () => {
+  translateOn = !translateOn;
+  localStorage.setItem("jimakuTranslate", translateOn ? "1" : "0");
+  if (!translateOn) document.getElementById("trmsg").textContent = "";
+  trFailed.clear();
+  // Turning Translate on while frozen is also an explicit check of
+  // the frozen window; while following, it starts at the playhead.
+  render(); prefetchTranslations(frozenAt !== null);
+};
 document.getElementById("freeze").onclick = () => {
-  frozenAt = frozenAt === null ? (state ? state.cue_index : 0) : null; render();
+  frozenAt = frozenAt === null ? (state ? state.cue_index : 0) : null;
+  render();
+  prefetchTranslations(frozenAt !== null);
 };
 document.getElementById("pause").onclick = () => api("/api/pause", {}).catch(()=>{});
 document.getElementById("visible").onclick = () =>
@@ -256,9 +315,10 @@ class Companion:
       adjust_delay(delta), set_visible(bool), toggle_pause()
       load_downloaded(name, data) -> path loaded into the overlay
       api_key() -> Jimaku API key string
+      translate_config() -> {provider, email, deepl_key}
     """
 
-    def __init__(self, port, token, callbacks, log, pin=None):
+    def __init__(self, port, token, callbacks, log, pin=None, profile_dir=None):
         self.port = port
         self.token = token
         self.pin = pin
@@ -267,6 +327,19 @@ class Companion:
         self.log = log
         self.server = None
         self.thread = None
+        self._translate_lock = threading.Lock()
+        self._translate_cache = translate_mod.TranslationCache(profile_dir)
+
+    def translate(self, texts):
+        # One upstream batch at a time: prefetch calls from the page
+        # overlap playback polls, and quota is the scarce resource.
+        config = self.cb.get("translate_config", lambda: {})() or {}
+        with self._translate_lock:
+            return translate_mod.translate_texts(
+                texts, config.get("provider", "mymemory"),
+                self._translate_cache,
+                email=config.get("email", ""),
+                deepl_key=config.get("deepl_key", ""))
 
     def start(self):
         companion = self
@@ -370,6 +443,13 @@ class Companion:
                         companion.cb["set_visible"](bool(body.get("visible")))
                     elif parsed.path == "/api/pause":
                         companion.cb["toggle_pause"]()
+                    elif parsed.path == "/api/translate":
+                        texts = body.get("texts")
+                        if not isinstance(texts, list) or not texts \
+                                or len(texts) > 50:
+                            return self._send(400, {"error": "texts must be a list of 1-50 strings"})
+                        texts = [str(t)[:2000] for t in texts]
+                        return self._send(200, companion.translate(texts))
                     elif parsed.path == "/api/search":
                         key = companion.cb["api_key"]()
                         if not key:

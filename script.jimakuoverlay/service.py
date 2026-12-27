@@ -286,6 +286,12 @@ def companion_callbacks(player):
         "toggle_pause": lambda: player.pause(),
         "load_downloaded": load_downloaded,
         "api_key": lambda: ADDON.getSetting("api_key").strip(),
+        "translate_config": lambda: {
+            "provider": "deepl" if setting_int("translate_provider", 0) == 1
+                        else "mymemory",
+            "email": ADDON.getSetting("mymemory_email").strip(),
+            "deepl_key": ADDON.getSetting("deepl_api_key").strip(),
+        },
     }
 
 
@@ -298,7 +304,8 @@ def start_companion(player):
     port = setting_int("companion_port", 8080) or 8080
     HOME.setProperty("JimakuOverlay.CompanionPort", str(port))
     server = companion_mod.Companion(
-        port, token, companion_callbacks(player), log, pin=pin)
+        port, token, companion_callbacks(player), log, pin=pin,
+        profile_dir=profile)
     server.start()
     responder = None
     try:
