@@ -100,10 +100,86 @@ def nudge(step):
     notify("Overlay delay %+.2fs" % delay)
 
 
-def fetch():
+def _search_entries(jimaku, api_key, show, manual):
+    """Entries for the detected show, asking only when needed.
+
+    Silent search first; the keyboard opens only for a manual search
+    or when the silent search finds nothing. Returns (entries, query)
+    or (None, query) when the user backed out or the search failed.
+    """
+    query = jimaku.clean_query(show)
+    entries = None
+    if query and not manual:
+        try:
+            entries = jimaku.search(api_key, query)
+        except Exception as exc:
+            notify("Jimaku search failed: %s" % exc)
+            return None, query
+    if entries:
+        return entries, query
+    # Zero results (or manual): confirm/edit the name, then re-search.
+    kb = xbmc.Keyboard(show, "Jimaku search")
+    kb.doModal()
+    if not kb.isConfirmed() or not kb.getText().strip():
+        return None, query
+    query = jimaku.clean_query(kb.getText().strip())
+    try:
+        entries = jimaku.search(api_key, query)
+    except Exception as exc:
+        notify("Jimaku search failed: %s" % exc)
+        return None, query
+    return entries, query
+
+
+def _save_and_load(name, data):
+    """Apply the fetch-action setting: load, download, both, or ask.
+
+    With no subtitle folder configured there is nowhere to download
+    to, so load only and say so instead of asking.
+    """
+    import xbmcvfs
+
+    folder = ADDON.getSetting("subtitle_folder").strip()
+    try:
+        action = ADDON.getSettingInt("fetch_action")
+    except Exception:
+        action = 0
+    if not folder:
+        action = 1
+        notify("Loaded (set a subtitle folder to also download)")
+    elif action == 0:
+        idx = xbmcgui.Dialog().select(
+            "Subtitle file",
+            ["Load in overlay", "Download to subtitle folder", "Both"],
+        )
+        if idx < 0:
+            return
+        action = idx + 1
+    dest = None
+    if action in (2, 3):
+        folder_path = xbmcvfs.translatePath(folder)
+        os.makedirs(folder_path, exist_ok=True)
+        dest = os.path.join(folder_path, name)
+        with open(dest, "wb") as fh:
+            fh.write(data)
+    if action in (1, 3):
+        if dest is None:
+            dest_dir = xbmcvfs.translatePath(ADDON.getAddonInfo("profile") + "subs/")
+            os.makedirs(dest_dir, exist_ok=True)
+            dest = os.path.join(dest_dir, name)
+            with open(dest, "wb") as fh:
+                fh.write(data)
+        HOME.setProperty("JimakuOverlay.File", dest)
+        HOME.setProperty("JimakuOverlay.Visible", "1")
+        notify("Loaded %s" % name)
+    else:
+        notify("Downloaded %s" % name)
+
+
+def fetch(manual=False):
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "resources", "lib"))
     import jimaku
-    import xbmcvfs
+
     api_key = ADDON.getSetting("api_key").strip()
     if not api_key:
         notify("Set Jimaku API key in addon settings")
@@ -111,23 +187,19 @@ def fetch():
         return
     show = xbmc.getInfoLabel("VideoPlayer.TVShowTitle") or xbmc.getInfoLabel("VideoPlayer.Title")
     episode = xbmc.getInfoLabel("VideoPlayer.Episode")
-    kb = xbmc.Keyboard(show, "Jimaku search")
-    kb.doModal()
-    if not kb.isConfirmed() or not kb.getText().strip():
-        return
-    query = kb.getText().strip()
-    try:
-        entries = jimaku.search(api_key, query)
-    except Exception as exc:
-        notify("Jimaku search failed: %s" % exc)
+    entries, query = _search_entries(jimaku, api_key, show, manual)
+    if entries is None:
         return
     if not entries:
         notify("No Jimaku entries for %s" % query)
         return
-    idx = xbmcgui.Dialog().select("Jimaku entry", [jimaku.entry_label(e) for e in entries[:25]])
-    if idx < 0:
-        return
-    entry = entries[idx]
+    entry = jimaku.pick_single(entries)
+    if entry is None:
+        idx = xbmcgui.Dialog().select(
+            "Jimaku entry", [jimaku.entry_label(e) for e in entries[:25]])
+        if idx < 0:
+            return
+        entry = entries[idx]
     try:
         ep = int(episode) if episode and episode.isdigit() else None
         file_list = jimaku.files(api_key, entry["id"], ep)
@@ -136,33 +208,63 @@ def fetch():
     except Exception as exc:
         notify("Jimaku file list failed: %s" % exc)
         return
-    subs = [f for f in file_list if f.get("name", "").lower().endswith((".srt", ".ass", ".ssa"))]
+    subs = jimaku.subtitle_files(file_list)
     if not subs:
         notify("No subtitle files in that entry")
         return
-    # Japanese-tagged first, then by name.
-    subs.sort(key=lambda f: (0 if "jpn" in f["name"].lower() or "[ja" in f["name"].lower() else 1, f["name"].lower()))
-    idx = xbmcgui.Dialog().select("Subtitle file", [f["name"] for f in subs[:50]])
-    if idx < 0:
-        return
-    chosen = subs[idx]
+    chosen = jimaku.pick_single(subs)
+    if chosen is None:
+        idx = xbmcgui.Dialog().select("Subtitle file", [f["name"] for f in subs[:50]])
+        if idx < 0:
+            return
+        chosen = subs[idx]
     try:
         data = jimaku.download(chosen["url"])
     except Exception as exc:
         notify("Download failed: %s" % exc)
         return
-    dest_dir = xbmcvfs.translatePath(ADDON.getAddonInfo("profile") + "subs/")
-    os.makedirs(dest_dir, exist_ok=True)
-    dest = os.path.join(dest_dir, chosen["name"].rsplit("/", 1)[-1])
-    with open(dest, "wb") as fh:
-        fh.write(data)
-    HOME.setProperty("JimakuOverlay.File", dest)
-    HOME.setProperty("JimakuOverlay.Visible", "1")
-    notify("Loaded %s" % chosen["name"])
+    _save_and_load(chosen["name"].rsplit("/", 1)[-1], data)
+
+
+class CompanionDialog(xbmcgui.WindowDialog):
+    """Static address dialog: QR code, short URL, and PIN.
+
+    A Dialog().ok text box scrolls long URLs past reading speed;
+    fixed labels and a scannable code do not.
+    """
+
+    def __init__(self, qr_path, short_url, pin, ip_url):
+        super().__init__()
+        self.addControl(xbmcgui.ControlImage(0, 0, 1280, 720, "",
+                                              colorDiffuse="0xE6000000"))
+        self.addControl(xbmcgui.ControlLabel(
+            340, 60, 600, 40, "Phone companion", font="font45",
+            textColor="0xFFFFFFFF", alignment=0x00000002))
+        self.addControl(xbmcgui.ControlImage(490, 120, 300, 300, qr_path))
+        lines = [
+            "Scan the code, or open:",
+            short_url,
+            "PIN: %s" % pin if pin else "",
+            "If the name does not resolve: %s" % ip_url,
+            "Back to close",
+        ]
+        y = 440
+        for line in lines:
+            if not line:
+                continue
+            self.addControl(xbmcgui.ControlLabel(
+                140, y, 1000, 36, line, font="font37",
+                textColor="0xFFFFFFFF", alignment=0x00000002))
+            y += 42
+
+    def onAction(self, action):
+        if action.getId() in (9, 10, 92):  # back / previous menu
+            self.close()
 
 
 def companion_address():
     token = HOME.getProperty("JimakuOverlay.CompanionToken")
+    pin = HOME.getProperty("JimakuOverlay.CompanionPin")
     port = HOME.getProperty("JimakuOverlay.CompanionPort") or "8080"
     if not token:
         xbmcgui.Dialog().ok(
@@ -171,20 +273,30 @@ def companion_address():
             "then open this menu again for the address.",
         )
         return
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "resources", "lib"))
+    import qr
+    import xbmcvfs
+
     ip = xbmc.getInfoLabel("Network.IPAddress")
-    xbmcgui.Dialog().ok(
-        "Jimaku Overlay",
-        "Open this on your phone (same Wi-Fi):\n\n"
-        "http://jimaku-companion.local:%s/?t=%s\n\n"
-        "If the name does not resolve, use the IP:\n"
-        "http://%s:%s/?t=%s" % (port, token, ip, port, token),
-    )
+    full_url = "http://jimaku-companion.local:%s/?t=%s" % (port, token)
+    short_url = "http://jimaku-companion.local:%s/" % port
+    ip_url = "http://%s:%s/" % (ip, port)
+    profile = xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
+    os.makedirs(profile, exist_ok=True)
+    qr_path = os.path.join(profile, "companion_qr.png")
+    try:
+        qr.write_png(qr.encode(full_url), qr_path, scale=10)
+    except Exception:
+        # QR is a convenience; short URL + PIN still work.
+        qr_path = ""
+    CompanionDialog(qr_path, short_url, pin, ip_url).doModal()
 
 
 def menu():
     choices = [
         "Toggle Japanese overlay",
         "Fetch from Jimaku",
+        "Fetch from Jimaku (manual search)",
         "Pick subtitle file",
         "Delay +0.25s",
         "Delay -0.25s",
@@ -198,17 +310,19 @@ def menu():
     elif idx == 1:
         fetch()
     elif idx == 2:
-        pick()
+        fetch(manual=True)
     elif idx == 3:
-        nudge(0.25)
+        pick()
     elif idx == 4:
-        nudge(-0.25)
+        nudge(0.25)
     elif idx == 5:
+        nudge(-0.25)
+    elif idx == 6:
         HOME.setProperty("JimakuOverlay.Delay", "0")
         notify("Overlay delay reset")
-    elif idx == 6:
-        companion_address()
     elif idx == 7:
+        companion_address()
+    elif idx == 8:
         ADDON.openSettings()
 
 
@@ -220,6 +334,8 @@ if __name__ == "__main__":
         ADDON.openSettings()
     elif arg == "fetch":
         fetch()
+    elif arg == "fetchmanual":
+        fetch(manual=True)
     elif arg == "pick":
         pick()
     elif arg == "delayplus":

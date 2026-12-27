@@ -76,8 +76,16 @@ class Overlay:
         self.window = xbmcgui.Window(12005)
         self.font, height = FONT_SIZES.get(setting_int("font_size", 1), FONT_SIZES[1])
         self.shadow = setting_bool("drop_shadow", True)
-        top = setting_int("position", 0) == 0
-        y = 28 if top else 720 - 28 - height
+        # Position values: 0 top, 1 bottom (pre-0.5.0 meanings, kept
+        # so saved settings survive), 2 center (default for new
+        # installs).
+        position = setting_int("position", 2)
+        if position == 0:
+            y = 28
+        elif position == 1:
+            y = 720 - 28 - height
+        else:
+            y = (720 - height) // 2
         self.panel = xbmcgui.ControlImage(
             64, y - 8, 1152, height + 16, "", colorDiffuse="0xAA000000"
         )
@@ -254,6 +262,15 @@ def companion_callbacks(player):
         dest = os.path.join(dest_dir, name)
         with open(dest, "wb") as fh:
             fh.write(data)
+        folder = ADDON.getSetting("subtitle_folder").strip()
+        if folder:
+            try:
+                folder = xbmcvfs.translatePath(folder)
+                os.makedirs(folder, exist_ok=True)
+                with open(os.path.join(folder, name), "wb") as fh:
+                    fh.write(data)
+            except Exception as exc:
+                log("subtitle folder copy failed: %s" % exc)
         HOME.setProperty("JimakuOverlay.File", dest)
         HOME.setProperty("JimakuOverlay.Visible", "1")
         notify("Loaded %s" % name)
@@ -275,10 +292,12 @@ def start_companion(player):
     profile = xbmcvfs.translatePath(ADDON.getAddonInfo("profile"))
     token = companion_mod.load_or_create_token(profile)
     HOME.setProperty("JimakuOverlay.CompanionToken", token)
+    pin = companion_mod.load_or_create_pin(profile)
+    HOME.setProperty("JimakuOverlay.CompanionPin", pin)
     port = setting_int("companion_port", 8080) or 8080
     HOME.setProperty("JimakuOverlay.CompanionPort", str(port))
     server = companion_mod.Companion(
-        port, token, companion_callbacks(player), log)
+        port, token, companion_callbacks(player), log, pin=pin)
     server.start()
     responder = None
     try:

@@ -7,8 +7,17 @@ Jimaku search/download and a subtitle-service entry in Kodi's subtitle menu.
 
 The overlay is a UI label, not a Kodi subtitle stream, so Kodi's subtitle
 settings do not apply to it. Text size (Medium, Large, or Extra large;
-Large by default), drop shadow (on by default), and position live in the
-addon settings.
+Large by default), drop shadow (on by default), and position (top,
+center, or bottom; center by default) live in the addon settings.
+
+Fetch from Jimaku searches with the detected show title first (season
+suffixes stripped), auto-selects a single matching entry and a single
+subtitle file, and only asks for a name when nothing matches. A manual
+search menu item keeps the keyboard-first path. After a file is chosen
+it can load in the overlay, download to the configured subtitle
+folder, or both; the behavior is a setting, asking by default.
+
+Design by treborabc, code by Muse.
 
 First run installs a bundled Japanese font as `arial.ttf` in Kodi's
 media Fonts folder and switches the skin fontset to Arial based, because
@@ -33,12 +42,14 @@ The page can freeze the cue list for lookup, open Jisho for a tapped
 word, nudge subtitle delay, toggle the TV overlay, pause playback,
 and search/download from Jimaku through the addon.
 
-The address is `http://jimaku-companion.local:8080/?t=<token>` (mDNS),
-with the raw IP address as fallback; the addon menu shows both. The
-token is generated on the device and the full address should be
-treated like a password: anyone on the network with it can use the
-page. Port 8080 is also Kodi's web interface port, so if that is
-enabled in Kodi services settings, change one of the two ports.
+The addon menu shows a QR code, the short address
+`http://jimaku-companion.local:8080/` (mDNS, raw IP as fallback), and
+a 4-digit PIN. Scan the code, or type the address and PIN once; the
+phone then stays signed in by cookie. The token and PIN are generated
+on the device and should be treated like a password: anyone on the
+network with either can use the page. PIN guesses are rate-limited.
+Port 8080 is also Kodi's web interface port, so if that is enabled in
+Kodi services settings, change one of the two ports.
 
 ## Optional remote keymap
 

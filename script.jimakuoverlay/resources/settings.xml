@@ -14,10 +14,13 @@
         </setting>
         <setting id="position" type="integer" label="30002">
           <level>0</level>
-          <default>0</default>
+          <!-- 0 top / 1 bottom keep their pre-0.5.0 meanings so a
+               saved value survives; 2 center is the new default. -->
+          <default>2</default>
           <constraints>
             <options>
               <option label="30003">0</option>
+              <option label="30019">2</option>
               <option label="30004">1</option>
             </options>
           </constraints>
@@ -44,6 +47,20 @@
           <level>0</level>
           <default>false</default>
           <control type="toggle"/>
+        </setting>
+        <setting id="fetch_action" type="integer" label="30020">
+          <level>0</level>
+          <default>0</default>
+          <help>30025</help>
+          <constraints>
+            <options>
+              <option label="30021">0</option>
+              <option label="30022">1</option>
+              <option label="30023">2</option>
+              <option label="30024">3</option>
+            </options>
+          </constraints>
+          <control type="list" format="string"/>
         </setting>
         <setting id="api_key" type="string" label="30006">
           <level>0</level>
@@ -77,7 +94,7 @@
           <level>0</level>
           <default>8080</default>
           <constraints><minimum>1024</minimum><maximum>65535</maximum></constraints>
-          <control type="spinner" format="integer"/>
+          <control type="edit" format="integer"/>
         </setting>
       </group>
     </category>

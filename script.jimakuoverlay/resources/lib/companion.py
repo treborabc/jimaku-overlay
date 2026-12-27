@@ -5,14 +5,17 @@ and download from Jimaku through the addon, so the phone view and the
 TV overlay always share one file, one delay, and one playhead.
 
 Security shape: the server only runs when the user enables it in
-settings (default off), and every request must carry a random token
-generated on the box. Anyone on the LAN with the full URL can use it,
-so the token is the lock; do not share the URL.
+settings (default off). API requests must carry the random token
+generated on the box, either in the URL (the QR-code path) or in a
+cookie set after entering the short PIN shown on the TV. Anyone on
+the LAN with the token or the PIN can use the page, so treat both
+like a password; PIN attempts are rate-limited per address.
 """
 import json
 import os
 import secrets
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -43,6 +46,11 @@ PAGE = r"""<!DOCTYPE html>
 </head>
 <body>
 <div id="status">connecting...</div>
+<div id="pinbox" style="display:none">
+  <p>Enter the PIN shown on the TV:</p>
+  <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="PIN">
+  <button id="pinok">Unlock</button>
+</div>
 <div>
   <button id="freeze">Freeze for lookup</button>
   <button id="pause">Pause TV</button>
@@ -68,10 +76,20 @@ let cues = [], revision = "", frozenAt = null, state = null;
 async function api(path, body) {
   const opt = body ? {method:"POST", headers:{"Content-Type":"application/json"},
                       body: JSON.stringify(body)} : {};
-  const r = await fetch(path + "?t=" + encodeURIComponent(token), opt);
+  const r = await fetch(path + (token ? "?t=" + encodeURIComponent(token) : ""), opt);
+  if (r.status === 403) document.getElementById("pinbox").style.display = "block";
   if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || r.status);
+  document.getElementById("pinbox").style.display = "none";
   return r.json();
 }
+document.getElementById("pinok").onclick = async () => {
+  const pin = document.getElementById("pin").value.trim();
+  const r = await fetch("/api/pin", {method:"POST",
+    headers:{"Content-Type":"application/json"}, body: JSON.stringify({pin})});
+  if (r.ok) { document.getElementById("pinbox").style.display = "none"; poll(); }
+  else document.getElementById("status").textContent =
+    "wrong PIN" + (r.status === 429 ? " (too many tries, wait a minute)" : "");
+};
 function fmt(s){ s=Math.max(0,Math.floor(s));
   return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
 function esc(t){ const d=document.createElement("div"); d.textContent=t; return d.innerHTML; }
@@ -120,7 +138,9 @@ function render() {
   });
 }
 
+let polling = false;
 async function poll() {
+  if (polling) return; polling = true;
   try {
     state = await api("/api/state");
     if (state.revision !== revision) {
@@ -131,7 +151,7 @@ async function poll() {
   } catch (e) {
     document.getElementById("status").textContent = "connection lost: " + e.message;
   }
-  setTimeout(poll, 300);
+  setTimeout(() => { polling = false; poll(); }, 300);
 }
 
 document.getElementById("freeze").onclick = () => {
@@ -204,6 +224,22 @@ def load_or_create_token(profile_dir):
     return token
 
 
+def load_or_create_pin(profile_dir):
+    path = os.path.join(profile_dir, "companion_pin.txt")
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            pin = fh.read().strip()
+        if len(pin) == 4 and pin.isdigit():
+            return pin
+    except OSError:
+        pass
+    pin = "%04d" % secrets.randbelow(10000)
+    os.makedirs(profile_dir, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(pin)
+    return pin
+
+
 class Companion:
     """HTTP server thread. All Kodi state comes through callbacks so
     this module stays importable and testable outside Kodi.
@@ -216,9 +252,11 @@ class Companion:
       api_key() -> Jimaku API key string
     """
 
-    def __init__(self, port, token, callbacks, log):
+    def __init__(self, port, token, callbacks, log, pin=None):
         self.port = port
         self.token = token
+        self.pin = pin
+        self._pin_fails = {}  # ip -> (fail count, locked-until epoch)
         self.cb = callbacks
         self.log = log
         self.server = None
@@ -231,7 +269,8 @@ class Companion:
             def log_message(self, *args):
                 pass
 
-            def _send(self, code, body, content_type="application/json"):
+            def _send(self, code, body, content_type="application/json",
+                      set_cookie=False):
                 if isinstance(body, (dict, list)):
                     body = json.dumps(body, ensure_ascii=False).encode("utf-8")
                 elif isinstance(body, str):
@@ -239,12 +278,43 @@ class Companion:
                 self.send_response(code)
                 self.send_header("Content-Type", content_type)
                 self.send_header("Content-Length", str(len(body)))
+                if set_cookie:
+                    self.send_header(
+                        "Set-Cookie",
+                        "jimaku_auth=%s; Path=/; Max-Age=31536000; "
+                        "HttpOnly; SameSite=Lax" % companion.token)
                 self.end_headers()
                 self.wfile.write(body)
 
             def _authed(self, query):
                 given = (query.get("t") or [""])[0]
-                return secrets.compare_digest(given, companion.token)
+                if given and secrets.compare_digest(given, companion.token):
+                    return True
+                for part in (self.headers.get("Cookie") or "").split(";"):
+                    name, _, value = part.strip().partition("=")
+                    if name == "jimaku_auth" and secrets.compare_digest(
+                            value, companion.token):
+                        return True
+                return False
+
+            def _pin_ok(self, pin):
+                """Rate-limited PIN check: 5 fails locks the address
+                out for 60 seconds."""
+                if not companion.pin:
+                    return False, 403
+                ip = self.client_address[0]
+                fails, locked_until = companion._pin_fails.get(ip, (0, 0))
+                if time.time() < locked_until:
+                    return False, 429
+                if secrets.compare_digest(str(pin), companion.pin):
+                    companion._pin_fails.pop(ip, None)
+                    return True, 200
+                fails += 1
+                if fails >= 5:
+                    companion._pin_fails[ip] = (0, time.time() + 60)
+                    return False, 429
+                companion._pin_fails[ip] = (fails, 0)
+                return False, 403
 
             def _body(self):
                 length = int(self.headers.get("Content-Length") or 0)
@@ -258,10 +328,17 @@ class Companion:
             def do_GET(self):
                 parsed = urllib.parse.urlparse(self.path)
                 query = urllib.parse.parse_qs(parsed.query)
+                if parsed.path == "/":
+                    # Page itself is public on the LAN; it shows a PIN
+                    # prompt until an API call succeeds. A valid token
+                    # in the URL (QR path) plants the auth cookie.
+                    given = (query.get("t") or [""])[0]
+                    plant = bool(given) and secrets.compare_digest(
+                        given, companion.token)
+                    return self._send(200, PAGE, "text/html; charset=utf-8",
+                                      set_cookie=plant)
                 if not self._authed(query):
                     return self._send(403, {"error": "bad token"})
-                if parsed.path == "/":
-                    return self._send(200, PAGE, "text/html; charset=utf-8")
                 if parsed.path == "/api/state":
                     return self._send(200, companion.cb["get_state"]())
                 if parsed.path == "/api/cues":
@@ -272,9 +349,14 @@ class Companion:
             def do_POST(self):
                 parsed = urllib.parse.urlparse(self.path)
                 query = urllib.parse.parse_qs(parsed.query)
+                body = self._body()
+                if parsed.path == "/api/pin":
+                    ok, code = self._pin_ok(body.get("pin", ""))
+                    if ok:
+                        return self._send(200, {"ok": True}, set_cookie=True)
+                    return self._send(code, {"error": "bad PIN"})
                 if not self._authed(query):
                     return self._send(403, {"error": "bad token"})
-                body = self._body()
                 try:
                     if parsed.path == "/api/delay":
                         companion.cb["adjust_delay"](float(body.get("delta", 0)))
@@ -286,7 +368,7 @@ class Companion:
                         key = companion.cb["api_key"]()
                         if not key:
                             return self._send(400, {"error": "Jimaku API key not set in addon settings"})
-                        entries = jimaku.search(key, str(body.get("query", "")))[:25]
+                        entries = jimaku.search(key, jimaku.clean_query(str(body.get("query", ""))))[:25]
                         return self._send(200, [
                             {"id": e.get("id"), "label": jimaku.entry_label(e)}
                             for e in entries

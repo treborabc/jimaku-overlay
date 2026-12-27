@@ -9,7 +9,7 @@ msgid "General"
 msgstr ""
 
 msgctxt "#30001"
-msgid "Subtitle folder (file picker start)"
+msgid "Subtitle folder (picker start and downloads)"
 msgstr ""
 
 msgctxt "#30002"
@@ -73,9 +73,37 @@ msgid "Phone companion (cue lookup page)"
 msgstr ""
 
 msgctxt "#30017"
-msgid "Serves a web page on your home network showing Japanese cues synced to playback, with tap-to-look-up and Jimaku search/download from your phone. Off by default. The page address includes a private token; anyone on your network with the full address can use it, so do not share it. Reachable at jimaku-companion.local on the port below, or by IP address; open the addon menu for the full address. Note the default port 8080 is also Kodi web interface port: if that is enabled in Kodi services settings, change one of the two ports."
+msgid "Serves a web page on your home network showing Japanese cues synced to playback, with tap-to-look-up and Jimaku search/download from your phone. Off by default. Open the addon menu for a QR code, the short address jimaku-companion.local, and a PIN; scan the code or type the address and PIN once and the phone stays signed in. Anyone on your network with the PIN can use the page, so do not share it. Note the default port 8080 is also Kodi web interface port: if that is enabled in Kodi services settings, change one of the two ports."
 msgstr ""
 
 msgctxt "#30018"
 msgid "Phone companion port"
+msgstr ""
+
+msgctxt "#30019"
+msgid "Center of screen"
+msgstr ""
+
+msgctxt "#30020"
+msgid "When fetching from Jimaku"
+msgstr ""
+
+msgctxt "#30021"
+msgid "Ask each time"
+msgstr ""
+
+msgctxt "#30022"
+msgid "Load in overlay"
+msgstr ""
+
+msgctxt "#30023"
+msgid "Download to subtitle folder"
+msgstr ""
+
+msgctxt "#30024"
+msgid "Load and download"
+msgstr ""
+
+msgctxt "#30025"
+msgid "What happens after a subtitle file is chosen in Fetch from Jimaku. Downloading needs a subtitle folder set above; without one the file only loads. The subtitle-menu and phone-companion paths always load, and also save a copy when a folder is set."
 msgstr ""

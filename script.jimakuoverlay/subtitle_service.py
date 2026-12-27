@@ -33,7 +33,11 @@ def search(p):
         xbmcgui.Dialog().notification("Jimaku Overlay", "Set Jimaku API key in addon settings")
         xbmcplugin.endOfDirectory(HANDLE)
         return
-    query = p.get("searchstring") or p.get("tvshow") or p.get("title") or ""
+    # Kodi's manualsearch already asked the user for a name; the
+    # silent search path gets the detected title. Either way season
+    # suffixes come off before Jimaku sees the query.
+    query = jimaku.clean_query(
+        p.get("searchstring") or p.get("tvshow") or p.get("title") or "")
     episode = p.get("episode")
     try:
         entries = jimaku.search(api_key, query)
@@ -42,7 +46,9 @@ def search(p):
         xbmcplugin.endOfDirectory(HANDLE)
         return
     items = []
-    for entry in entries[:5]:
+    # One matching entry: list its files only. Several: Kodi's list
+    # is the picker, so show files from the top few as before.
+    for entry in entries[:1] if jimaku.pick_single(entries) else entries[:5]:
         try:
             ep = int(episode) if episode and str(episode).isdigit() else None
             file_list = jimaku.files(api_key, entry["id"], ep)
@@ -50,10 +56,8 @@ def search(p):
                 file_list = jimaku.files(api_key, entry["id"])
         except Exception:
             continue
-        for f in file_list:
+        for f in jimaku.subtitle_files(file_list):
             name = f.get("name", "")
-            if not name.lower().endswith((".srt", ".ass", ".ssa")):
-                continue
             li = xbmcgui.ListItem(label=name, label2=jimaku.entry_label(entry))
             li.setArt({"icon": "ja", "thumb": "ja"})
             li.setProperty("sync", "false")
@@ -63,8 +67,6 @@ def search(p):
                 {"action": "download", "url": f.get("url", ""), "name": name}
             )
             items.append((url, li, False))
-    # Japanese-tagged first.
-    items.sort(key=lambda it: 0 if "jpn" in it[1].getLabel().lower() else 1)
     xbmcplugin.addDirectoryItems(HANDLE, items[:50])
     xbmcplugin.endOfDirectory(HANDLE)
 
@@ -82,6 +84,18 @@ def download(p):
     dest = os.path.join(dest_dir, name)
     with open(dest, "wb") as fh:
         fh.write(data)
+    # Keep a copy in the configured subtitle folder when one is set;
+    # loading into the overlay happens either way, no extra clicks.
+    folder = ADDON.getSetting("subtitle_folder").strip()
+    if folder:
+        try:
+            folder = xbmcvfs.translatePath(folder)
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, name), "wb") as fh:
+                fh.write(data)
+        except Exception as exc:
+            xbmc.log("[JimakuOverlay] subtitle folder copy failed: %s" % exc,
+                     xbmc.LOGERROR)
     HOME.setProperty("JimakuOverlay.File", dest)
     HOME.setProperty("JimakuOverlay.Visible", "1")
     xbmcgui.Dialog().notification("Jimaku Overlay", "Loaded %s" % name)
