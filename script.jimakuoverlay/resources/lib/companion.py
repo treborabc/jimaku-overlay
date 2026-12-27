@@ -32,7 +32,8 @@ PAGE = r"""<!DOCTYPE html>
   body { background:#111; color:#eee; font-family:sans-serif; margin:0; padding:12px; }
   #status { color:#9ab; font-size:14px; margin-bottom:8px; }
   .cue { font-size:26px; line-height:1.5; padding:10px 12px; margin:6px 0;
-         background:#1c1c1c; border-radius:8px; }
+         background:#1c1c1c; border-radius:8px; text-align:left;
+         -webkit-user-select:text; user-select:text; }
   .cue.current { background:#234; outline:2px solid #48c; }
   .cue .time { display:block; font-size:12px; color:#89a; }
   .cue a { color:#7bf; font-size:14px; text-decoration:none; margin-left:8px; }
@@ -76,7 +77,7 @@ PAGE = r"""<!DOCTYPE html>
 <div id="results"></div>
 <script>
 const token = new URLSearchParams(location.search).get("t") || "";
-let cues = [], revision = "", frozenAt = null, state = null;
+let cues = [], revision = "", frozenAt = null, state = null, lastCueHtml = null;
 let translateOn = localStorage.getItem("jimakuTranslate") === "1";
 const translations = new Map(), trPending = new Set(), trFailed = new Map();
 
@@ -169,21 +170,29 @@ function render() {
       "<a href='https://jisho.org/search/" + encodeURIComponent(c[2].replace(/\n/g," ")) +
       "' target='_blank' rel='noopener'>Jisho</a></div>";
   }
+  // Replacing the cue DOM on every poll wipes any text selection,
+  // which kills long-press select-and-translate on phones. Only
+  // re-render when the visible cues actually change, and never
+  // while a selection inside the cue list is active.
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && box.contains(sel.anchorNode)) return;
+  if (html === lastCueHtml) return;
+  lastCueHtml = html;
   box.innerHTML = html;
   box.querySelectorAll(".cue").forEach(el => {
+    let downAt = 0;
+    el.addEventListener("pointerdown", () => { downAt = Date.now(); });
     el.addEventListener("click", ev => {
       if (ev.target.tagName === "A") return;
       if (!ev.target.closest(".text")) return;
-      // Tap a word: search Jisho from the tapped character onward.
-      let word = "";
-      const range = document.caretRangeFromPoint &&
-        document.caretRangeFromPoint(ev.clientX, ev.clientY);
-      if (range && range.startContainer.nodeType === 3) {
-        const text = range.startContainer.textContent;
-        word = text.slice(range.startOffset, range.startOffset + 12)
-                   .split(/[\s、。！？!?・「」『』（）]/)[0];
-      }
-      if (word) window.open("https://jisho.org/search/" + encodeURIComponent(word), "_blank");
+      // A long press is a text selection, not a tap.
+      if (Date.now() - downAt > 450) return;
+      const s = window.getSelection();
+      if (s && !s.isCollapsed) return;
+      // Tap sends the full cue to Jisho; word fragments from a tap
+      // point segment unreliably in Japanese.
+      const text = cueText(Number(el.dataset.i));
+      if (text) window.open("https://jisho.org/search/" + encodeURIComponent(text), "_blank");
     });
   });
 }
