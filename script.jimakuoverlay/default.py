@@ -100,14 +100,14 @@ def nudge(step):
     notify("Overlay delay %+.2fs" % delay)
 
 
-def _search_entries(jimaku, api_key, show, manual):
+def _search_entries(jimaku, api_key, show, manual, season=None):
     """Entries for the detected show, asking only when needed.
 
     Silent search first; the keyboard opens only for a manual search
     or when the silent search finds nothing. Returns (entries, query)
     or (None, query) when the user backed out or the search failed.
     """
-    query = jimaku.clean_query(show)
+    query = jimaku.with_season(show, season)
     entries = None
     if query and not manual:
         try:
@@ -122,7 +122,7 @@ def _search_entries(jimaku, api_key, show, manual):
     kb.doModal()
     if not kb.isConfirmed() or not kb.getText().strip():
         return None, query
-    query = jimaku.clean_query(kb.getText().strip())
+    query = kb.getText().strip()  # typed text as-is
     try:
         entries = jimaku.search(api_key, query)
     except Exception as exc:
@@ -187,7 +187,8 @@ def fetch(manual=False):
         return
     show = xbmc.getInfoLabel("VideoPlayer.TVShowTitle") or xbmc.getInfoLabel("VideoPlayer.Title")
     episode = xbmc.getInfoLabel("VideoPlayer.Episode")
-    entries, query = _search_entries(jimaku, api_key, show, manual)
+    season = xbmc.getInfoLabel("VideoPlayer.Season")
+    entries, query = _search_entries(jimaku, api_key, show, manual, season)
     if entries is None:
         return
     if not entries:

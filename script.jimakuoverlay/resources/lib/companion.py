@@ -102,6 +102,9 @@ function render() {
     "  " + fmt(state.time) + " / " + fmt(state.total) +
     (state.paused ? "  (paused)" : "") +
     (state.file ? "  " + state.file : "  no JP file loaded");
+  const qbox = document.getElementById("query");
+  if (!qbox.value && document.activeElement !== qbox && (state.show || state.title))
+    qbox.value = state.show || state.title;
   document.getElementById("delay").textContent =
     "delay " + (state.delay >= 0 ? "+" : "") + state.delay.toFixed(2) + "s";
   document.getElementById("visible").className = state.visible ? "on" : "";
@@ -169,7 +172,10 @@ document.getElementById("search").onclick = async () => {
   if (!q) return;
   msg("searching Jimaku...");
   try {
-    const entries = await api("/api/search", {query:q});
+    const detected = state && (state.show || state.title);
+    const season = (detected && q === detected && state.season)
+      ? parseInt(state.season) : null;
+    const entries = await api("/api/search", {query:q, season:season});
     const box = document.getElementById("results"); box.innerHTML = "";
     msg(entries.length ? "" : "No Jimaku entries found.");
     entries.forEach(e => {
@@ -368,7 +374,7 @@ class Companion:
                         key = companion.cb["api_key"]()
                         if not key:
                             return self._send(400, {"error": "Jimaku API key not set in addon settings"})
-                        entries = jimaku.search(key, jimaku.clean_query(str(body.get("query", ""))))[:25]
+                        entries = jimaku.search(key, jimaku.with_season(str(body.get("query", "")), body.get("season")))[:25]
                         return self._send(200, [
                             {"id": e.get("id"), "label": jimaku.entry_label(e)}
                             for e in entries

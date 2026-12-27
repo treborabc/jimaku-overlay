@@ -247,6 +247,7 @@ def companion_callbacks(player):
             "show": xbmc.getInfoLabel("VideoPlayer.TVShowTitle"),
             "title": xbmc.getInfoLabel("VideoPlayer.Title"),
             "episode": xbmc.getInfoLabel("VideoPlayer.Episode"),
+            "season": xbmc.getInfoLabel("VideoPlayer.Season"),
         }
 
     def adjust_delay(delta):

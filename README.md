@@ -10,8 +10,8 @@ settings do not apply to it. Text size (Medium, Large, or Extra large;
 Large by default), drop shadow (on by default), and position (top,
 center, or bottom; center by default) live in the addon settings.
 
-Fetch from Jimaku searches with the detected show title first (season
-suffixes stripped), auto-selects a single matching entry and a single
+Fetch from Jimaku searches with the detected show title first (with
+its season, since Jimaku entries are often per-season), auto-selects a single matching entry and a single
 subtitle file, and only asks for a name when nothing matches. A manual
 search menu item keeps the keyboard-first path. After a file is chosen
 it can load in the overlay, download to the configured subtitle

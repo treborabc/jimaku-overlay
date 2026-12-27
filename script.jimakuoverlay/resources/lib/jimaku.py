@@ -49,34 +49,27 @@ def entry_label(entry):
     return name
 
 
-_SEASON_SUFFIXES = [
-    # "Show S01", "Show S2", "Show S01E05"
-    re.compile(r"\s+S\d{1,2}(?:E\d{1,3})?$", re.IGNORECASE),
-    # "Show Season 2", "Show - Season 2", "Show: Part 2", "Show Cour 2"
-    re.compile(r"\s*[-\u2013\u2014:]?\s*(?:Season|Part|Cour)\s+\d+$", re.IGNORECASE),
-    # "Show 2nd Season"
-    re.compile(r"\s+\d+(?:st|nd|rd|th)\s+Season$", re.IGNORECASE),
-]
+_SEASON_MARKER = re.compile(
+    r"(?:\bSeason\s+\d+\b|\b\d+(?:st|nd|rd|th)\s+Season\b|\bS\d{1,2}(?:E\d{1,3})?\b)",
+    re.IGNORECASE)
 
 
-def clean_query(title):
-    """Strip season/part suffixes Jimaku entries rarely carry.
+def with_season(title, season):
+    """Title with its season marker, for per-season Jimaku entries.
 
-    Conservative: only trailing suffixes, applied repeatedly so
-    "Show Season 2 Part 2" reduces fully. Never returns empty when
-    the input was not.
+    Appends " Season N" only when season >= 2 and the title carries
+    no season marker yet. Season 0/1/empty and titles already marked
+    (Season N, Nth Season, S0N) pass through unchanged. Part/Cour
+    in the title is kept as-is.
     """
     query = (title or "").strip()
-    original = query
-    changed = True
-    while changed and query:
-        changed = False
-        for pattern in _SEASON_SUFFIXES:
-            stripped = pattern.sub("", query).strip(" -\u2013\u2014:")
-            if stripped and stripped != query:
-                query = stripped
-                changed = True
-    return query or original
+    try:
+        season = int(season)
+    except (TypeError, ValueError):
+        return query
+    if not query or season < 2 or _SEASON_MARKER.search(query):
+        return query
+    return "%s Season %d" % (query, season)
 
 
 def pick_single(items):

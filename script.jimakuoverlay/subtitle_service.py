@@ -33,11 +33,14 @@ def search(p):
         xbmcgui.Dialog().notification("Jimaku Overlay", "Set Jimaku API key in addon settings")
         xbmcplugin.endOfDirectory(HANDLE)
         return
-    # Kodi's manualsearch already asked the user for a name; the
-    # silent search path gets the detected title. Either way season
-    # suffixes come off before Jimaku sees the query.
-    query = jimaku.clean_query(
-        p.get("searchstring") or p.get("tvshow") or p.get("title") or "")
+    # Kodi's manualsearch already asked the user for a name: use it
+    # as-is. The silent path gets the detected title plus season,
+    # since Jimaku entries are often per-season.
+    if p.get("searchstring"):
+        query = p["searchstring"]
+    else:
+        query = jimaku.with_season(
+            p.get("tvshow") or p.get("title") or "", p.get("season"))
     episode = p.get("episode")
     try:
         entries = jimaku.search(api_key, query)
