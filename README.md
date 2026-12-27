@@ -9,6 +9,7 @@
 
 - Download [repository.jimakuoverlay-1.0.1.zip](repository.jimakuoverlay-1.0.1.zip) and install it via Kodi Install from zip
 - Install Jimaku Overlay from that repository; updates then arrive automatically when Kodi checks for addon updates
+- The addon triggers Kodi's repository update check on startup and every six hours while nothing is playing (setting, on by default), instead of waiting for Kodi's roughly daily check; whether updates install automatically still follows Kodi's own addon update setting
 - Set a Jimaku API key in the addon settings for built-in search/download; the key stays in Kodi settings on the device
 
 ## Overlay

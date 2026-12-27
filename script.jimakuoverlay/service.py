@@ -12,6 +12,7 @@ previous keymap file or stock binds. See keymap_manager.
 """
 import os
 import sys
+import time
 
 import xbmc
 import xbmcaddon
@@ -363,6 +364,7 @@ def main():
         HOME.setProperty("JimakuOverlay.Visible", "0" if setting_bool("start_hidden") else "1")
     companion_server = None
     last_when = None
+    last_update_check = 0
     companion_enabled = setting_bool("companion_enabled", False)
     if companion_enabled:
         try:
@@ -412,6 +414,16 @@ def main():
             SHARED["cues"] = cues
             SHARED["path"] = path
             SHARED["revision"] = "%s|%d" % (path or "", len(cues))
+        # Kodi only checks repositories about once a day on its own.
+        # Trigger its forced check on startup and every six hours
+        # while idle, so updates land without a manual check. Never
+        # during playback: an update restarts this service.
+        if (setting_bool("auto_update_check", True)
+                and time.time() - last_update_check > 6 * 3600
+                and not player.isPlayingVideo()):
+            last_update_check = time.time()
+            log("triggering Kodi addon repository update check")
+            xbmc.executebuiltin("UpdateAddonRepos")
         visible = HOME.getProperty("JimakuOverlay.Visible") == "1"
         playing = player.isPlayingVideo()
         fullscreen = xbmc.getCondVisibility("Window.IsActive(fullscreenvideo)")

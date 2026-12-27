@@ -303,6 +303,7 @@ def menu():
         "Delay -0.25s",
         "Reset delay",
         "Phone companion address",
+        "Check for addon updates",
         "Settings",
     ]
     idx = xbmcgui.Dialog().select("Jimaku Overlay", choices)
@@ -324,6 +325,9 @@ def menu():
     elif idx == 7:
         companion_address()
     elif idx == 8:
+        xbmc.executebuiltin("UpdateAddonRepos")
+        notify("Checking addon repositories for updates")
+    elif idx == 9:
         ADDON.openSettings()
 
 

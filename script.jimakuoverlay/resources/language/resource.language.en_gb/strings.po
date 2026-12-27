@@ -139,3 +139,11 @@ msgstr ""
 msgctxt "#30033"
 msgid "Optional, only used when DeepL is the chosen service. Free-plan keys end in :fx and are routed to the free host automatically. Whatever quota your DeepL plan has is what applies; check DeepL for current plan terms."
 msgstr ""
+
+msgctxt "#30034"
+msgid "Check for addon updates automatically"
+msgstr ""
+
+msgctxt "#30035"
+msgid "Triggers Kodi's repository update check on startup and every six hours while nothing is playing, instead of waiting for Kodi's roughly daily check. Whether updates then install automatically still follows Kodi's own addon update setting, and the check covers all enabled repositories, not only this addon."
+msgstr ""
