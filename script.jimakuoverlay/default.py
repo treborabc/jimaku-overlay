@@ -318,6 +318,8 @@ def gloss_toggle():
         enabled = ADDON.getSettingBool("gloss_enabled")
     except Exception:
         enabled = True
+    xbmc.log("[JimakuOverlay] gloss toggle requested, turning %s"
+             % ("off" if enabled else "on"), xbmc.LOGINFO)
     ADDON.setSettingBool("gloss_enabled", not enabled)
     notify("Word gloss %s" % ("off" if enabled else "on"))
 

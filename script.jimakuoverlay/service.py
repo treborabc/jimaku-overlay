@@ -77,6 +77,10 @@ GLOSS_METRICS = {0: ("font37", 34, 52), 1: ("font45", 42, 64),
                  2: ("font60", 56, 84)}
 GLOSS_ACCENT = "0xFF33D6B5"
 MAX_GLOSS_TOKENS = 24
+# New label cells created per poll at most. Creating a full pool
+# (24 cells, 96 controls) inside one poll iteration can stall the
+# box; chunking spreads creation across a few polls instead.
+MAX_NEW_CELLS_PER_RENDER = 6
 
 
 class Overlay:
@@ -94,6 +98,8 @@ class Overlay:
         self.jp_font, self.jp_char, self.jp_height = GLOSS_METRICS.get(
             size, GLOSS_METRICS[1])
         self.shadow = setting_bool("drop_shadow", True)
+        self.backing_opacity = max(
+            0, min(100, setting_int("backing_opacity", 67)))
         self.gloss_above = setting_int("gloss_layout", 0) == 1
         self.furigana = setting_bool("gloss_furigana", True)
         # Position values: 0 top, 1 bottom (pre-0.5.0 meanings, kept
@@ -109,7 +115,8 @@ class Overlay:
         self.plain_y = y
         self.plain_height = height
         self.panel = xbmcgui.ControlImage(
-            64, y - 8, 1152, height + 16, "", colorDiffuse="0xAA000000"
+            64, y - 8, 1152, height + 16, "",
+            colorDiffuse=gloss_mod.backing_color(self.backing_opacity)
         )
         # Kodi's built-in label shadow is a faint one-pixel offset and
         # disappears against the backing panel, so the drop shadow is
@@ -135,11 +142,13 @@ class Overlay:
         self._cells = []  # pooled gloss column labels
         self._gloss_key = None
         self._highlight = None
+        self._gloss_complete = True
+        self._gloss_logged = False
 
     # -- visibility -------------------------------------------------
     def _apply_visibility(self):
         visible = self._visible
-        self.panel.setVisible(visible)
+        self.panel.setVisible(visible and self.backing_opacity > 0)
         plain = visible and self._mode == "plain"
         self.shadow_label.setVisible(plain and self.shadow)
         self.label.setVisible(plain)
@@ -177,6 +186,21 @@ class Overlay:
             pass
 
     # -- plain mode -------------------------------------------------
+    def to_plain(self):
+        """Drop gloss columns immediately, without touching the
+        label pool. Used when gloss is toggled off so the change
+        lands in the same poll instead of after a fetch or rebuild."""
+        self._mode = "plain"
+        self._gloss_key = None
+        self._highlight = None
+        for cell in self._cells:
+            cell["used"] = False
+        self.panel.setPosition(64, self.plain_y - 8)
+        self.panel.setWidth(1152)
+        self.panel.setHeight(self.plain_height + 16)
+        self._apply_visibility()
+        self._set_visible(bool(self._text) and self._shown)
+
     def set_text(self, text):
         if self._mode != "plain":
             self._mode = "plain"
@@ -239,7 +263,8 @@ class Overlay:
         poll loop does not force redraws."""
         tokens = tokens[:MAX_GLOSS_TOKENS]
         key = id(tokens)
-        if self._mode == "gloss" and key == self._gloss_key:
+        if (self._mode == "gloss" and key == self._gloss_key
+                and self._gloss_complete):
             if highlight != self._highlight:
                 self._recolor(tokens, highlight)
             self._set_visible(self._shown)
@@ -247,6 +272,16 @@ class Overlay:
         self._mode = "gloss"
         self._text = None
         self._gloss_key = key
+        # Cap tokens to cells that exist plus a small chunk of new
+        # ones; remaining tokens appear over the next polls as the
+        # pool grows, instead of creating every control at once.
+        cell_cap = len(self._cells) + MAX_NEW_CELLS_PER_RENDER
+        self._gloss_complete = len(tokens) <= cell_cap
+        tokens = tokens[:cell_cap]
+        if not self._gloss_logged:
+            self._gloss_logged = True
+            log("first gloss render, %d tokens, pool %d cells"
+                % (len(tokens), len(self._cells)))
         rows = gloss_mod.layout_rows(
             tokens, 1120, self.jp_char, 13, furigana=self.furigana)
         furi_h = 28 if self.furigana else 0
@@ -585,6 +620,17 @@ class Monitor(xbmc.Monitor):
         self.settings_changed = True
 
 
+def visual_config():
+    """Settings that require rebuilding overlay labels. Gloss
+    enable and address are deliberately absent: toggling gloss
+    must never destroy and recreate the label pool mid-playback."""
+    return (setting_int("font_size", 1), setting_int("position", 2),
+            setting_bool("drop_shadow", True),
+            setting_int("gloss_layout", 0),
+            setting_bool("gloss_furigana", True),
+            max(0, min(100, setting_int("backing_opacity", 67))))
+
+
 def main():
     install_font()
     monitor = Monitor()
@@ -606,6 +652,7 @@ def main():
     last_when = None
     last_update_check = 0
     gloss_config = gloss_settings()
+    current_visual = visual_config()
     gloss_retry = HOME.getProperty("JimakuOverlay.GlossRetry")
     companion_enabled = setting_bool("companion_enabled", False)
     if companion_enabled:
@@ -641,17 +688,34 @@ def main():
                 apply_keymap_setting(keymap_enabled)
             new_gloss_config = gloss_settings()
             if new_gloss_config != gloss_config:
+                was_enabled = gloss_config[0]
                 gloss_config = new_gloss_config
-                start_gloss_fetch(loaded_path, cues)
-            # Rebuild the label so size, shadow, and position apply
-            # without a Kodi restart.
-            text = overlay._text
-            was_shown = shown
-            overlay.destroy()
-            overlay = Overlay()
-            overlay._shown = was_shown
-            if text:
-                overlay.set_text(text)
+                log("gloss settings changed, enabled=%s address=%s"
+                    % (gloss_config[0], gloss_config[1]))
+                if was_enabled and not gloss_config[0]:
+                    # Toggle off lands immediately: cancel any fetch
+                    # by generation, drop data, hide columns now.
+                    GLOSS["generation"] += 1
+                    GLOSS["lines"] = None
+                    SHARED["gloss"] = None
+                    overlay.to_plain()
+                else:
+                    start_gloss_fetch(loaded_path, cues)
+            # Rebuild labels only when a visual setting actually
+            # changed, so size, shadow, position, and backing apply
+            # without a Kodi restart, while unrelated settings
+            # changes leave the pool untouched.
+            new_visual = visual_config()
+            if new_visual != current_visual:
+                current_visual = new_visual
+                log("visual settings changed, rebuilding overlay")
+                text = overlay._text
+                was_shown = shown
+                overlay.destroy()
+                overlay = Overlay()
+                overlay._shown = was_shown
+                if text:
+                    overlay.set_text(text)
         path = HOME.getProperty("JimakuOverlay.File")
         if path != loaded_path:
             loaded_path = path

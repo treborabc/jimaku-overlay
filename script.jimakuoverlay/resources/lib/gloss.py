@@ -56,7 +56,7 @@ def health(address, timeout=3):
     return result
 
 
-def fetch_gloss(address, lines, batch=BATCH_LINES, timeout=10):
+def fetch_gloss(address, lines, batch=BATCH_LINES, timeout=5):
     """Gloss every line, in batches. Returns a list aligned with
     `lines`, each entry a list of token dicts. Raises on failure so
     the caller can fall back to plain rendering."""
@@ -212,3 +212,20 @@ def _place(rows, gap):
             x += width + gap
         placed.append((total, cells))
     return placed
+
+
+def backing_color(opacity_percent):
+    """ARGB color string for the backing panel only.
+
+    Opacity is clamped to 0..100 so a corrupt or out-of-range
+    setting can never produce a malformed color. Text colors are
+    separate constants with full FF alpha and never pass through
+    here, so backing transparency cannot fade the glyphs.
+    """
+    try:
+        pct = int(opacity_percent)
+    except (TypeError, ValueError):
+        pct = 67
+    pct = max(0, min(100, pct))
+    alpha = round(pct * 255 / 100)
+    return "0x%02X000000" % alpha

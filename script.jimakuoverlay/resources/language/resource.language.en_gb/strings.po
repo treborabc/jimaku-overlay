@@ -187,3 +187,35 @@ msgstr ""
 msgctxt "#30045"
 msgid "Highlights the word being spoken, estimated by spreading the cue duration across words by reading length. Subtitle files time whole cues, not words, so the highlight is an approximation and can drift on long cues."
 msgstr ""
+
+msgctxt "#30046"
+msgid "Backing panel opacity"
+msgstr ""
+
+msgctxt "#30047"
+msgid "Opacity of the dark panel behind the overlay text. Text stays fully opaque at every setting; only the panel changes. None removes the panel entirely."
+msgstr ""
+
+msgctxt "#30048"
+msgid "None"
+msgstr ""
+
+msgctxt "#30049"
+msgid "25 percent"
+msgstr ""
+
+msgctxt "#30050"
+msgid "50 percent"
+msgstr ""
+
+msgctxt "#30051"
+msgid "67 percent"
+msgstr ""
+
+msgctxt "#30052"
+msgid "85 percent"
+msgstr ""
+
+msgctxt "#30053"
+msgid "Solid"
+msgstr ""

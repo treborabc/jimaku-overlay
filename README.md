@@ -16,6 +16,7 @@
 
 - The overlay is a UI label, not a Kodi subtitle stream, so Kodi's subtitle settings do not apply to it
 - Text size (Medium, Large, or Extra large; Large by default), drop shadow (on by default), and position (top, center, or bottom; center by default) live in the addon settings
+- Backing panel opacity is a setting (67 percent by default, None removes the panel); text stays fully opaque at every setting, only the panel changes
 - Fetch from Jimaku searches with the detected show title first, with its season, since Jimaku entries are often per-season
 - A single matching entry and a single subtitle file auto-select; a name is only asked for when nothing matches
 - A manual search menu item keeps the keyboard-first path
@@ -34,6 +35,7 @@
 - On by default; the addon sends the loaded subtitle file to the app once, caches the result on the Kodi device, and reuses the cache on rewatch
 - Address setting defaults to `127.0.0.1:8917` for the app on the same device; set the phone address and port when the app runs on a phone on the home network, and cue text goes to that address only
 - When the app is unreachable, plain cue rendering continues and nothing breaks; the addon menu has a connection test that also retries the fetch
+- Toggling word gloss off hides the columns immediately and plain cues continue; toggling on fetches in the background
 - Karaoke highlight estimates the spoken word by spreading cue duration across words by reading length; subtitle files time whole cues, not words, so the highlight is an approximation and can drift on long cues
 - Column widths are estimated from character counts, since Kodi gives addons no text measurement; long cues wrap to a second row and very long cues truncate columns
 - The phone companion page shows the same gloss columns for the current cue when gloss data is present

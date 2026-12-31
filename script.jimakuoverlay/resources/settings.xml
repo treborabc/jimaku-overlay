@@ -38,6 +38,22 @@
           </constraints>
           <control type="list" format="string"/>
         </setting>
+        <setting id="backing_opacity" type="integer" label="30046">
+          <level>0</level>
+          <default>67</default>
+          <help>30047</help>
+          <constraints>
+            <options>
+              <option label="30048">0</option>
+              <option label="30049">25</option>
+              <option label="30050">50</option>
+              <option label="30051">67</option>
+              <option label="30052">85</option>
+              <option label="30053">100</option>
+            </options>
+          </constraints>
+          <control type="list" format="string"/>
+        </setting>
         <setting id="drop_shadow" type="boolean" label="30011">
           <level>0</level>
           <default>true</default>
