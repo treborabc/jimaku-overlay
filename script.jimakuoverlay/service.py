@@ -26,6 +26,7 @@ import companion as companion_mod  # noqa: E402
 import mdns as mdns_mod  # noqa: E402
 import keymap_manager  # noqa: E402
 import gloss as gloss_mod  # noqa: E402
+import picker as picker_mod  # noqa: E402
 
 ADDON = xbmcaddon.Addon()
 HOME = xbmcgui.Window(10000)
@@ -549,6 +550,12 @@ def companion_callbacks(player):
         HOME.setProperty("JimakuOverlay.Delay", str(round(delay + delta, 2)))
 
     def load_downloaded(name, data):
+        name = picker_mod.prefixed_name(
+            name,
+            xbmc.getInfoLabel("VideoPlayer.TVShowTitle")
+            or xbmc.getInfoLabel("VideoPlayer.Title"),
+            xbmc.getInfoLabel("VideoPlayer.Season"),
+            xbmc.getInfoLabel("VideoPlayer.Episode"))
         dest_dir = xbmcvfs.translatePath(ADDON.getAddonInfo("profile") + "subs/")
         os.makedirs(dest_dir, exist_ok=True)
         dest = os.path.join(dest_dir, name)

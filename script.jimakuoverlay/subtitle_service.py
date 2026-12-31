@@ -16,6 +16,7 @@ import xbmcvfs
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "resources", "lib"))
 import jimaku  # noqa: E402
+import picker  # noqa: E402
 
 ADDON = xbmcaddon.Addon()
 HOME = xbmcgui.Window(10000)
@@ -75,7 +76,12 @@ def search(p):
 
 
 def download(p):
-    name = p.get("name", "subtitle.srt").rsplit("/", 1)[-1]
+    name = picker.prefixed_name(
+        p.get("name", "subtitle.srt").rsplit("/", 1)[-1],
+        xbmc.getInfoLabel("VideoPlayer.TVShowTitle")
+        or xbmc.getInfoLabel("VideoPlayer.Title"),
+        xbmc.getInfoLabel("VideoPlayer.Season"),
+        xbmc.getInfoLabel("VideoPlayer.Episode"))
     try:
         data = jimaku.download(p.get("url", ""))
     except Exception as exc:

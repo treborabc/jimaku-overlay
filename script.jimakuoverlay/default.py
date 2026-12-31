@@ -80,15 +80,74 @@ def toggle():
         notify("Japanese overlay %s" % ("hidden" if visible else "shown"))
 
 
+def _load_picked(path):
+    HOME.setProperty("JimakuOverlay.File", path)
+    HOME.setProperty("JimakuOverlay.Visible", "1")
+    notify("Loaded %s" % path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])
+
+
 def pick():
-    start = ADDON.getSetting("subtitle_folder") or "special://home/"
-    path = xbmcgui.Dialog().browse(
-        1, "Pick Japanese subtitle file", "files", ".srt|.ass|.ssa", False, False, start
-    )
-    if path:
-        HOME.setProperty("JimakuOverlay.File", path)
-        HOME.setProperty("JimakuOverlay.Visible", "1")
-        notify("Loaded %s" % path.rsplit("/", 1)[-1])
+    """Source list first, then dated entries, newest first.
+
+    Stream-addon cache folders carry hash-like names and Kodi's
+    browser shows no timestamps, so each source lists entries with
+    date, size, language hint, and first dialogue line. Empty
+    sources stay listed with a no-files note so the layout is
+    stable; selecting one says so and returns to the source list.
+    """
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "resources", "lib"))
+    import picker
+    import xbmcvfs
+
+    profile = ADDON.getAddonInfo("profile")
+    cr_candidates = [
+        "special://profile/addon_data/plugin.video.crunchyroll/cache_subtitles/",
+        "special://masterprofile/addon_data/plugin.video.crunchyroll/cache_subtitles/",
+    ]
+    cr_root = ""
+    for candidate in cr_candidates:
+        translated = xbmcvfs.translatePath(candidate)
+        if os.path.isdir(translated):
+            cr_root = translated
+            break
+    folder_setting = ADDON.getSetting("subtitle_folder").strip()
+    sources = [
+        ("Jimaku downloads",
+         xbmcvfs.translatePath(profile + "subs/")),
+        ("Crunchyroll cache", cr_root),
+        ("Subtitle folder",
+         xbmcvfs.translatePath(folder_setting) if folder_setting else ""),
+    ]
+    scanned = [(label, picker.scan(root)) for label, root in sources]
+    while True:
+        choices = []
+        for label, entries in scanned:
+            if entries:
+                choices.append("%s (%d)" % (label, len(entries)))
+            else:
+                choices.append("%s (no files)" % label)
+        choices.append("Browse elsewhere")
+        idx = xbmcgui.Dialog().select("Subtitle source", choices)
+        if idx < 0:
+            return
+        if idx == len(choices) - 1:
+            start = folder_setting or "special://home/"
+            path = xbmcgui.Dialog().browse(
+                1, "Pick Japanese subtitle file", "files",
+                ".srt|.ass|.ssa|.vtt", False, False, start)
+            if path:
+                _load_picked(path)
+            return
+        label, entries = scanned[idx]
+        if not entries:
+            notify("No subtitle files in %s" % label)
+            continue
+        labels = [picker.entry_label(entry) for entry in entries]
+        chosen = xbmcgui.Dialog().select(label, labels)
+        if chosen < 0:
+            continue
+        _load_picked(entries[chosen]["path"])
+        return
 
 
 def nudge(step):
@@ -225,7 +284,12 @@ def fetch(manual=False):
     except Exception as exc:
         notify("Download failed: %s" % exc)
         return
-    _save_and_load(chosen["name"].rsplit("/", 1)[-1], data)
+    import picker
+
+    _save_and_load(
+        picker.prefixed_name(
+            chosen["name"].rsplit("/", 1)[-1], show, season, episode),
+        data)
 
 
 class CompanionDialog(xbmcgui.WindowDialog):
