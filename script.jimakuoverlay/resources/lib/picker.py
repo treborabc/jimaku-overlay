@@ -141,6 +141,22 @@ def entry_label(entry, with_preview=True):
     return label
 
 
+CR_CACHE_CANDIDATES = (
+    "special://profile/addon_data/plugin.video.crunchyroll/cache_subtitles/",
+    "special://masterprofile/addon_data/plugin.video.crunchyroll/cache_subtitles/",
+)
+
+
+def cache_copy_name(name, mtime, show="", season=None, episode=None):
+    """Name for a cache file copied into the Jimaku downloads folder.
+
+    Date and time prefix keeps copies sortable and distinct from
+    the hash-named cache original, which stays untouched.
+    """
+    stamp = time.strftime("%Y%m%d-%H%M", time.localtime(mtime))
+    return "%s_%s" % (stamp, prefixed_name(name, show, season, episode))
+
+
 def _sanitize(text):
     text = re.sub(r"[^A-Za-z0-9]+", "-", text or "").strip("-")
     return text[:60].strip("-")

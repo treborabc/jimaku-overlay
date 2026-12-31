@@ -28,10 +28,43 @@ def params():
     return {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
 
 
+def cache_items():
+    """Newest Crunchyroll cache subtitle files as service items.
+
+    Addon code can read other addon folders, so stream subs the
+    Crunchyroll addon already downloaded list here with date
+    labels despite hash-like cache folder names. Selecting one
+    copies it into the Jimaku downloads folder and loads the copy
+    into the overlay; cache folders stay untouched.
+    """
+    for candidate in picker.CR_CACHE_CANDIDATES:
+        root = xbmcvfs.translatePath(candidate)
+        if os.path.isdir(root):
+            break
+    else:
+        return []
+    items = []
+    for entry in picker.scan(root, limit=25):
+        li = xbmcgui.ListItem(
+            label=picker.entry_label(entry), label2="Crunchyroll cache")
+        li.setArt({"icon": "ja", "thumb": "ja"})
+        li.setProperty("sync", "false")
+        li.setProperty("hearing_imp", "false")
+        url = "plugin://script.jimakuoverlay/?" + urllib.parse.urlencode(
+            {"action": "cacheload", "path": entry["path"],
+             "mtime": entry["mtime"]})
+        items.append((url, li, False))
+    return items
+
+
 def search(p):
     api_key = ADDON.getSetting("api_key").strip()
+    cached = cache_items()
     if not api_key:
-        xbmcgui.Dialog().notification("Jimaku Overlay", "Set Jimaku API key in addon settings")
+        if cached:
+            xbmcplugin.addDirectoryItems(HANDLE, cached)
+        else:
+            xbmcgui.Dialog().notification("Jimaku Overlay", "Set Jimaku API key in addon settings")
         xbmcplugin.endOfDirectory(HANDLE)
         return
     # Kodi's manualsearch already asked the user for a name: use it
@@ -47,9 +80,11 @@ def search(p):
         entries = jimaku.search(api_key, query)
     except Exception as exc:
         xbmc.log("[JimakuOverlay] search failed: %s" % exc, xbmc.LOGERROR)
+        if cached:
+            xbmcplugin.addDirectoryItems(HANDLE, cached)
         xbmcplugin.endOfDirectory(HANDLE)
         return
-    items = []
+    items = list(cached)
     # One matching entry: list its files only. Several: Kodi's list
     # is the picker, so show files from the top few as before.
     for entry in entries[:1] if jimaku.pick_single(entries) else entries[:5]:
@@ -71,8 +106,39 @@ def search(p):
                 {"action": "download", "url": f.get("url", ""), "name": name}
             )
             items.append((url, li, False))
-    xbmcplugin.addDirectoryItems(HANDLE, items[:50])
+    xbmcplugin.addDirectoryItems(HANDLE, items[:75])
     xbmcplugin.endOfDirectory(HANDLE)
+
+
+def cacheload(p):
+    """Copy a Crunchyroll cache file out and load the copy."""
+    import shutil
+
+    path = p.get("path", "")
+    try:
+        mtime = float(p.get("mtime") or os.path.getmtime(path))
+    except (TypeError, ValueError, OSError):
+        mtime = 0
+    name = picker.cache_copy_name(
+        os.path.basename(path), mtime,
+        xbmc.getInfoLabel("VideoPlayer.TVShowTitle")
+        or xbmc.getInfoLabel("VideoPlayer.Title"),
+        xbmc.getInfoLabel("VideoPlayer.Season"),
+        xbmc.getInfoLabel("VideoPlayer.Episode"))
+    dest_dir = xbmcvfs.translatePath(ADDON.getAddonInfo("profile") + "subs/")
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, name)
+    try:
+        shutil.copyfile(path, dest)
+    except OSError as exc:
+        xbmcgui.Dialog().notification(
+            "Jimaku Overlay", "Cache copy failed: %s" % exc)
+        xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
+        return
+    HOME.setProperty("JimakuOverlay.File", dest)
+    HOME.setProperty("JimakuOverlay.Visible", "1")
+    xbmcgui.Dialog().notification("Jimaku Overlay", "Loaded %s" % name)
+    xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
 
 
 def download(p):
@@ -118,5 +184,7 @@ if __name__ == "__main__":
         search(p)
     elif action == "download":
         download(p)
+    elif action == "cacheload":
+        cacheload(p)
     else:
         xbmcplugin.endOfDirectory(HANDLE, succeeded=False)

@@ -100,12 +100,8 @@ def pick():
     import xbmcvfs
 
     profile = ADDON.getAddonInfo("profile")
-    cr_candidates = [
-        "special://profile/addon_data/plugin.video.crunchyroll/cache_subtitles/",
-        "special://masterprofile/addon_data/plugin.video.crunchyroll/cache_subtitles/",
-    ]
     cr_root = ""
-    for candidate in cr_candidates:
+    for candidate in picker.CR_CACHE_CANDIDATES:
         translated = xbmcvfs.translatePath(candidate)
         if os.path.isdir(translated):
             cr_root = translated
@@ -146,7 +142,27 @@ def pick():
         chosen = xbmcgui.Dialog().select(label, labels)
         if chosen < 0:
             continue
-        _load_picked(entries[chosen]["path"])
+        entry = entries[chosen]
+        if label == "Crunchyroll cache":
+            # Copy out with a dated, prefixed name; cache folders
+            # stay untouched and the copy survives cache expiry.
+            import shutil
+
+            dest_dir = xbmcvfs.translatePath(profile + "subs/")
+            os.makedirs(dest_dir, exist_ok=True)
+            dest = os.path.join(dest_dir, picker.cache_copy_name(
+                os.path.basename(entry["path"]), entry["mtime"],
+                xbmc.getInfoLabel("VideoPlayer.TVShowTitle")
+                or xbmc.getInfoLabel("VideoPlayer.Title"),
+                xbmc.getInfoLabel("VideoPlayer.Season"),
+                xbmc.getInfoLabel("VideoPlayer.Episode")))
+            try:
+                shutil.copyfile(entry["path"], dest)
+                _load_picked(dest)
+                return
+            except OSError as exc:
+                notify("Cache copy failed, loading original: %s" % exc)
+        _load_picked(entry["path"])
         return
 
 

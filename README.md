@@ -24,6 +24,8 @@
 - Downloads get show and episode prefixed filenames when playback metadata is available, so files stay identifiable in a folder listing
 - Pick subtitle file opens a source list first: Jimaku downloads, Crunchyroll cache, the configured subtitle folder, or browse elsewhere
 - Each source lists subtitle files newest first with date and time, size, language hint, and the first dialogue line, since stream-addon cache folders carry hash-like names and Kodi's browser shows no timestamps
+- Loading a Crunchyroll cache file copies it into the Jimaku downloads folder with a dated, prefixed name first, so the copy survives cache expiry and cache folders stay untouched
+- The subtitle-service entry in Kodi's subtitle menu also lists the newest Crunchyroll cache files with date labels above Jimaku results, even with no Jimaku API key set
 
 ## First run
 
