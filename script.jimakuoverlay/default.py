@@ -4,6 +4,7 @@
   RunScript(script.jimakuoverlay,delayplus)
   RunScript(script.jimakuoverlay,delayminus)
   RunScript(script.jimakuoverlay,restorekeymap)
+  RunScript(script.jimakuoverlay,glosstest)
 No argument opens a small menu.
 """
 import os
@@ -293,6 +294,34 @@ def companion_address():
     CompanionDialog(qr_path, short_url, pin, ip_url).doModal()
 
 
+def gloss_test():
+    """Menu action: check the JimakuGloss app API and, on success,
+    tell the service to retry the gloss fetch for the loaded file."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "resources", "lib"))
+    import gloss as gloss_mod
+    import time
+
+    address = ADDON.getSetting("gloss_address").strip() or gloss_mod.DEFAULT_ADDRESS
+    try:
+        result = gloss_mod.health(address, timeout=3)
+    except Exception as exc:
+        notify("Gloss app not reachable at %s" % address)
+        xbmc.log("[JimakuOverlay] gloss test failed at %s: %s"
+                 % (address, exc), xbmc.LOGINFO)
+        return
+    HOME.setProperty("JimakuOverlay.GlossRetry", str(time.time()))
+    notify("Gloss app OK, %s entries" % result.get("glossEntries", "?"))
+
+
+def gloss_toggle():
+    try:
+        enabled = ADDON.getSettingBool("gloss_enabled")
+    except Exception:
+        enabled = True
+    ADDON.setSettingBool("gloss_enabled", not enabled)
+    notify("Word gloss %s" % ("off" if enabled else "on"))
+
+
 def menu():
     choices = [
         "Toggle Japanese overlay",
@@ -303,6 +332,8 @@ def menu():
         "Delay -0.25s",
         "Reset delay",
         "Phone companion address",
+        "Toggle word gloss",
+        "Test gloss app connection",
         "Check for addon updates",
         "Settings",
     ]
@@ -325,9 +356,13 @@ def menu():
     elif idx == 7:
         companion_address()
     elif idx == 8:
+        gloss_toggle()
+    elif idx == 9:
+        gloss_test()
+    elif idx == 10:
         xbmc.executebuiltin("UpdateAddonRepos")
         notify("Checking addon repositories for updates")
-    elif idx == 9:
+    elif idx == 11:
         ADDON.openSettings()
 
 
@@ -349,6 +384,8 @@ if __name__ == "__main__":
         nudge(-0.25)
     elif arg == "companion":
         companion_address()
+    elif arg == "glosstest":
+        gloss_test()
     elif arg == "restorekeymap":
         restore_keymap()
     else:

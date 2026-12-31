@@ -147,3 +147,43 @@ msgstr ""
 msgctxt "#30035"
 msgid "Triggers Kodi's repository update check on startup and every six hours while nothing is playing, instead of waiting for Kodi's roughly daily check. Whether updates then install automatically still follows Kodi's own addon update setting, and the check covers all enabled repositories, not only this addon."
 msgstr ""
+
+msgctxt "#30036"
+msgid "Word gloss columns (JimakuGloss app)"
+msgstr ""
+
+msgctxt "#30037"
+msgid "Renders each Japanese cue as word columns with furigana and an English dictionary gloss under each word, using the JimakuGloss app. On by default; when the app is not reachable the plain overlay shows instead and nothing breaks. Turn off for plain cues only."
+msgstr ""
+
+msgctxt "#30038"
+msgid "JimakuGloss app address"
+msgstr ""
+
+msgctxt "#30039"
+msgid "Address of the JimakuGloss app API. Leave as 127.0.0.1:8917 when the app runs on this device; use the phone address and port, for example 192.168.x.x:8917, when it runs on a phone on the home network. Cue text is sent to that address only."
+msgstr ""
+
+msgctxt "#30040"
+msgid "Word gloss position"
+msgstr ""
+
+msgctxt "#30041"
+msgid "English gloss below Japanese"
+msgstr ""
+
+msgctxt "#30042"
+msgid "English gloss above Japanese"
+msgstr ""
+
+msgctxt "#30043"
+msgid "Furigana above kanji"
+msgstr ""
+
+msgctxt "#30044"
+msgid "Karaoke word highlight"
+msgstr ""
+
+msgctxt "#30045"
+msgid "Highlights the word being spoken, estimated by spreading the cue duration across words by reading length. Subtitle files time whole cues, not words, so the highlight is an approximation and can drift on long cues."
+msgstr ""

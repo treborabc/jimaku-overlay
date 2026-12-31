@@ -27,6 +27,17 @@
 - That changes the whole Kodi UI font
 - A Kodi restart is needed after the font first lands
 
+## Word gloss columns
+
+- With the JimakuGloss app running, each Japanese cue can render as word columns: furigana over kanji, the Japanese word, and an English dictionary gloss under it (or above it, a setting)
+- The app does Sudachi tokenization with base-form normalization plus JMdict dictionary lookup, so conjugated forms gloss by dictionary form and particles get role labels instead of dictionary noise
+- On by default; the addon sends the loaded subtitle file to the app once, caches the result on the Kodi device, and reuses the cache on rewatch
+- Address setting defaults to `127.0.0.1:8917` for the app on the same device; set the phone address and port when the app runs on a phone on the home network, and cue text goes to that address only
+- When the app is unreachable, plain cue rendering continues and nothing breaks; the addon menu has a connection test that also retries the fetch
+- Karaoke highlight estimates the spoken word by spreading cue duration across words by reading length; subtitle files time whole cues, not words, so the highlight is an approximation and can drift on long cues
+- Column widths are estimated from character counts, since Kodi gives addons no text measurement; long cues wrap to a second row and very long cues truncate columns
+- The phone companion page shows the same gloss columns for the current cue when gloss data is present
+
 ## Phone companion
 
 - Off by default; turning on "Phone companion" in the addon settings serves a page on the home network showing Japanese cues synced to playback, for tap-to-look-up on a phone without pausing the show

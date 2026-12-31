@@ -131,6 +131,43 @@
           <control type="edit" format="string"><hidden>true</hidden></control>
         </setting>
       </group>
+      <group id="5">
+        <setting id="gloss_enabled" type="boolean" label="30036">
+          <level>0</level>
+          <default>true</default>
+          <help>30037</help>
+          <control type="toggle"/>
+        </setting>
+        <setting id="gloss_address" type="string" label="30038">
+          <level>0</level>
+          <default>127.0.0.1:8917</default>
+          <help>30039</help>
+          <constraints><allowempty>true</allowempty></constraints>
+          <control type="edit" format="string"/>
+        </setting>
+        <setting id="gloss_layout" type="integer" label="30040">
+          <level>0</level>
+          <default>0</default>
+          <constraints>
+            <options>
+              <option label="30041">0</option>
+              <option label="30042">1</option>
+            </options>
+          </constraints>
+          <control type="list" format="string"/>
+        </setting>
+        <setting id="gloss_furigana" type="boolean" label="30043">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
+        <setting id="gloss_karaoke" type="boolean" label="30044">
+          <level>0</level>
+          <default>true</default>
+          <help>30045</help>
+          <control type="toggle"/>
+        </setting>
+      </group>
     </category>
   </section>
 </settings>

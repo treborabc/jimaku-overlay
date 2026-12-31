@@ -45,6 +45,11 @@ PAGE = r"""<!DOCTYPE html>
   .result { display:block; width:100%; text-align:left; }
   #msg { color:#fc9; min-height:20px; }
   .cue .en { display:block; font-size:18px; color:#bcd; margin-top:4px; }
+  .glosscols { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:8px; }
+  .tok { display:inline-flex; flex-direction:column; align-items:center; }
+  .tok ruby { font-size:24px; }
+  .tok rt { font-size:12px; color:#9ab; }
+  .tok .g { font-size:14px; color:#bcd; }
   #trmsg { color:#fc9; font-size:14px; min-height:18px; }
 </style>
 </head>
@@ -78,10 +83,24 @@ PAGE = r"""<!DOCTYPE html>
 <script>
 const token = new URLSearchParams(location.search).get("t") || "";
 let cues = [], revision = "", frozenAt = null, state = null, lastCueHtml = null;
+let glossData = null, glossRevision = "", glossFetchedAt = 0;
 let translateOn = localStorage.getItem("jimakuTranslate") === "1";
 const translations = new Map(), trPending = new Set(), trFailed = new Map();
 
 function cueText(i) { return cues[i] ? cues[i][2].replace(/\n/g, " ") : ""; }
+
+function glossHtml(i) {
+  const tokens = glossData && glossData[i];
+  if (!tokens || !tokens.length) return "";
+  let html = "<span class='glosscols'>";
+  for (const t of tokens) {
+    const furi = t.reading && t.reading !== t.surface
+      ? "<rt>" + esc(t.reading) + "</rt>" : "";
+    html += "<span class='tok'><ruby>" + esc(t.surface || "") + furi +
+      "</ruby><span class='g'>" + esc(t.gloss || "") + "</span></span>";
+  }
+  return html + "</span>";
+}
 
 async function prefetchTranslations(frozenCheck) {
   if (!translateOn || !cues.length || !state) return;
@@ -165,6 +184,7 @@ function render() {
     html += "<div class='cue" + (i === state.cue_index && frozenAt === null ? " current" : "") +
       "' data-i='" + i + "'><span class='time'>" + fmt(c[0]) + "</span>" +
       "<span class='text'>" + esc(c[2]).replace(/\n/g, "<br>") + "</span>" +
+      (i === center ? glossHtml(i) : "") +
       (translateOn && translations.has(cueText(i))
         ? "<span class='en'>" + esc(translations.get(cueText(i))) + "</span>" : "") +
       "<a href='https://jisho.org/search/" + encodeURIComponent(c[2].replace(/\n/g," ")) +
@@ -205,6 +225,19 @@ async function poll() {
     if (state.revision !== revision) {
       const data = await api("/api/cues");
       cues = data.cues; revision = data.revision; trFailed.clear();
+      glossData = null; glossRevision = "";
+    }
+    // Gloss data lands after the cue list when the fetch finishes;
+    // keep asking, throttled, until it matches the loaded file.
+    if ((glossRevision !== revision || !glossData) &&
+        Date.now() - glossFetchedAt > 2000) {
+      glossFetchedAt = Date.now();
+      try {
+        const g = await api("/api/glossdata");
+        if (g.revision === revision) {
+          glossData = g.gloss; glossRevision = g.revision;
+        }
+      } catch (e) { /* plain cues stay; retry on a later poll */ }
     }
     render();
     prefetchTranslations();
@@ -321,6 +354,7 @@ class Companion:
     callbacks:
       get_state() -> dict for /api/state (must include revision)
       get_cues() -> (revision, [(start, end, text), ...])
+      get_gloss() -> (revision, [[token, ...], ...] or None)
       adjust_delay(delta), set_visible(bool), toggle_pause()
       load_downloaded(name, data) -> path loaded into the overlay
       api_key() -> Jimaku API key string
@@ -432,6 +466,11 @@ class Companion:
                 if parsed.path == "/api/cues":
                     revision, cues = companion.cb["get_cues"]()
                     return self._send(200, {"revision": revision, "cues": cues})
+                if parsed.path == "/api/glossdata":
+                    revision, gloss = companion.cb.get(
+                        "get_gloss", lambda: ("", None))()
+                    return self._send(200, {"revision": revision,
+                                            "gloss": gloss})
                 return self._send(404, {"error": "not found"})
 
             def do_POST(self):
